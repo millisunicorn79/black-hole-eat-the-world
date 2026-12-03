@@ -396,7 +396,7 @@ function connectOnline(code:string){
   if(onlineSocket!==socket)return;
   try{
    const msg=JSON.parse(String(event.data)) as {type?:string;id?:string;players?:Array<{id:string;name:string;x:number;z:number;radius:number}>};
-   if(msg.type==='welcome'&&typeof msg.id==='string')onlineId=msg.id;
+   if(msg.type==='welcome'&&typeof msg.id==='string'){onlineId=msg.id;if(Array.isArray(msg.players))syncRemotePlayers(msg.players);}
    if(msg.type==='players'&&Array.isArray(msg.players))syncRemotePlayers(msg.players);
    if(msg.type==='leave'&&typeof msg.id==='string'){removeRemotePlayer(msg.id);}
   }catch(e){console.warn('Invalid multiplayer message',e);}
