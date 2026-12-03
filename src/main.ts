@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 
-type FoodObject = { mesh: THREE.Group; value: number; minSize: number; absorbed: boolean; breaking?: boolean; remaining?: number; home?: THREE.Vector3; moving?: {axis:'x'|'z'; speed:number}; pulling?: boolean };
+type FoodObject = { mesh: THREE.Group; value: number; minSize: number; absorbed: boolean; breaking?: boolean; remaining?: number; home?: THREE.Vector3; moving?: {axis:'x'|'z'; speed:number}; pulling?: boolean; fitRadius?: number; fall?: number };
 type Particle = { mesh: THREE.Mesh; velocity: THREE.Vector3; life: number; maxLife: number };
 const objects: FoodObject[] = [];
 const particles: Particle[] = [];
@@ -193,18 +193,22 @@ function showMenu(){playing=false;keys.clear();victory.style.display='none';menu
  action('Звук: '+(profile.sound?'ВКЛ':'ВЫКЛ'),()=>{profile.sound=!profile.sound;save();showMenu();});action('Графика: '+(profile.quality?'Высокая':'Экономная'),()=>{profile.quality=!profile.quality;save();applySkin();showMenu();});
 }
 function start(m:Mode){mode=m;round=1;remainingTime=120;try{audio??=new AudioContext();void audio.resume().catch(()=>{});}catch{}menu.style.display='none';playing=true;reset();}
-const menuButton=document.createElement('button');menuButton.textContent='☰ Меню';menuButton.style.cssText='position:fixed;top:80px;left:16px;z-index:20;background:#202640;color:white;border:0;border-radius:10px;padding:10px;cursor:pointer';menuButton.onclick=showMenu;document.body.append(menuButton);
-const minimap=document.createElement('canvas');minimap.width=112;minimap.height=112;minimap.style.cssText='position:fixed;right:16px;top:85px;width:90px;height:90px;background:#10152cbb;border-radius:12px;pointer-events:none;z-index:10';document.body.append(minimap);
+const menuButton=document.createElement('button');menuButton.textContent='☰ Меню';menuButton.style.cssText='position:fixed;top:80px;left:16px;z-index:20;background:#202640;color:white;border:0;border-radius:10px;padding:10px;cursor:pointer';menuButton.onclick=()=>{if(mode==='endless'&&playing&&matter>0)endRound();else showMenu();};document.body.append(menuButton);
+const minimap=document.createElement('canvas');minimap.width=112;minimap.height=112;minimap.style.cssText='position:fixed;left:auto;right:16px;top:85px;width:90px;height:90px;background:#10152cbb;border-radius:12px;pointer-events:none;z-index:10';document.body.append(minimap);
 function drawMap(){const c=minimap.getContext('2d');if(!c)return;c.clearRect(0,0,112,112);c.fillStyle='#b9c9e8';for(const o of objects){if(!o.absorbed){c.fillRect(56+o.mesh.position.x*1.3,56+o.mesh.position.z*1.3,2,2);}}c.fillStyle='#c37aff';c.beginPath();c.arc(56+hole.position.x*1.3,56+hole.position.z*1.3,4,0,Math.PI*2);c.fill();}
 function endRound(){if(won)return;won=true;playing=false;const reward=Math.floor(matter/50);profile.coins+=reward;save();let best=matter;try{const key='black-hole-best-'+mode;best=Math.max(matter,Number(localStorage.getItem(key)||0));localStorage.setItem(key,String(best));}catch{}result.textContent='Масса: '+matter+' · Рекорд: '+best+' · +'+reward+' 🪙';victory.style.display='flex';}
 let won=false;
-for(const o of objects)o.home=o.mesh.position.clone();
+for(const o of objects){
+ o.home=o.mesh.position.clone();
+ const bounds=new THREE.Box3().setFromObject(o.mesh), size=bounds.getSize(new THREE.Vector3());
+ o.fitRadius=Math.max(o.minSize,Math.hypot(size.x,size.z)*.5/1.12);
+}
 let districtBonus=false;
 let matter=0, radius=0.72, growth=0, level=1, absorbedCount=0;
 const keys=new Set<string>();
 let joystick={x:0,y:0,active:false};
 const speed=7.2;
-function growthTarget(){ return 24+(level-1)*18; }
+function growthTarget(){ return 24+(level-1)*10; }
 function updateUI(){
   matterEl.textContent=String(matter);
   sizeEl.textContent=(radius/0.72).toFixed(1);
@@ -226,7 +230,7 @@ function finishBuilding(o:FoodObject){
  if(!districtBonus && objects.filter(x=>x.mesh.userData.height).every(x=>x.absorbed)){
    districtBonus=true;matter+=500;growth+=500;toast('CITY CLEARED! +500 MATTER');
  }else toast('+90 MATTER');
- while(growth>=growthTarget()){growth-=growthTarget();level++;radius+=.16;}
+ while(growth>=growthTarget()){growth-=growthTarget();level++;radius+=.23;}
  sound(90);burstParticles(hole.position,'#ffd166');updateUI();
 }
 function breakBuilding(o:FoodObject){
@@ -250,7 +254,7 @@ function reset(){
   hole.position.set(0,0,0);hole.scale.setScalar(1);
   for(const p of particles){scene.remove(p.mesh);p.mesh.geometry.dispose();(p.mesh.material as THREE.Material).dispose();}
   particles.length=0;
-  for(const o of objects){o.absorbed=false;o.breaking=false;o.pulling=false;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}
+  for(const o of objects){o.absorbed=false;o.breaking=false;o.pulling=false;o.fall=0;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}
   updateUI();toast('Готово. Начинай поглощать!');
 }
 document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click',()=>start(mode));
@@ -310,7 +314,7 @@ function animate(){
      const delta=target.sub(p.mesh.position);
      const distance=delta.length();
      p.mesh.position.addScaledVector(delta,Math.min(1,dt*4));
-     if(distance<radius+1)p.mesh.scale.multiplyScalar(Math.exp(-dt*5));
+     if(distance<radius+1){p.mesh.position.y-=dt*4;p.mesh.scale.multiplyScalar(Math.exp(-dt*5));}
    }
    p.mesh.rotation.x+=dt*2;p.mesh.rotation.z+=dt*1.5;
    if(p.mesh.scale.x<.08){disposeMesh(p.mesh);debris.splice(i,1);p.owner.remaining=(p.owner.remaining??1)-1;if(p.owner.remaining===0)finishBuilding(p.owner);}
@@ -320,31 +324,32 @@ function animate(){
    if(o.moving&&!o.pulling){const a=o.moving.axis;o.mesh.position[a]+=o.moving.speed*dt;if(o.mesh.position[a]>38)o.mesh.position[a]=-38;if(o.mesh.position[a]<-38)o.mesh.position[a]=38;}
    const ox=o.mesh.position.x-hole.position.x,oz=o.mesh.position.z-hole.position.z;
    const dist=Math.hypot(ox,oz);
-   if(o.pulling||(radius>=o.minSize && dist<radius+1.15+profile.pull*.22)){
+   if(o.pulling||(radius>=(o.fitRadius??o.minSize) && dist<Math.max(.25,radius*1.12-(o.fitRadius??o.minSize)*.65)+profile.pull*.08)){
      o.pulling=true;
-     if(o.mesh.userData.height){breakBuilding(o);continue;}
+     if(o.mesh.userData.height && (o.fall??0)>.55){breakBuilding(o);continue;}
      o.mesh.position.x-=ox*Math.min(1,dt*5);
      o.mesh.position.z-=oz*Math.min(1,dt*5);
-     o.mesh.rotation.y+=dt*3.2;
-     o.mesh.rotation.x+=dt*1.1;
-     o.mesh.position.y-=dt*.35;
-     o.mesh.scale.multiplyScalar(Math.max(.02,1-dt*2.6));
-     if(o.mesh.scale.x<.09){
+     o.fall=(o.fall??0)+dt;
+     o.mesh.rotation.x=Math.min(.85,o.fall*1.5);
+     o.mesh.rotation.z=Math.min(.45,o.fall*.65);
+     o.mesh.position.y-=dt*(.8+o.fall*5);
+     if(o.fall>1.15){
        o.absorbed=true;
        burstParticles(o.mesh.position,o.value>=80?'#ffd166':'#8d5cff');
        sound(260);o.mesh.visible=false;matter+=o.value;growth+=o.value;absorbedCount++;
        let leveledUp=false;
        while(growth>=growthTarget()){
-         growth-=growthTarget();level++;radius+=.16;leveledUp=true;
+         growth-=growthTarget();level++;radius+=.23;leveledUp=true;
        }
        toast(leveledUp?'LEVEL UP! Размер увеличен':'+'+o.value+' MATTER');
        updateUI();
      }
    }
  }
- if(mode==='endless'&&absorbedCount===objects.length){round++;districtBonus=false;absorbedCount=0;for(const o of objects){o.absorbed=false;o.breaking=false;o.pulling=false;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}toast('Волна '+round);updateUI();}
+ if(mode==='endless'&&absorbedCount===objects.length){round++;districtBonus=false;absorbedCount=0;for(const o of objects){o.absorbed=false;o.breaking=false;o.pulling=false;o.fall=0;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}toast('Волна '+round);updateUI();}
  if(mode==='time')missionEl.textContent='Осталось: '+Math.ceil(remainingTime)+' сек · '+Math.round(absorbedCount/objects.length*100)+'%';
  if(mode==='endless')missionEl.textContent='Волна '+round+' · '+Math.round(absorbedCount/objects.length*100)+'%';
+ menuButton.textContent=mode==='endless'?'Завершить забег':'☰ Меню';
  drawMap();
  desiredCamera.set(hole.position.x+18,22,hole.position.z+18);
  camera.position.lerp(desiredCamera,1-Math.exp(-dt*3.5));
