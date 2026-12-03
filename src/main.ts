@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 
-type FoodObject = { mesh: THREE.Group; value: number; minSize: number; absorbed: boolean; breaking?: boolean; remaining?: number; home?: THREE.Vector3 };
+type FoodObject = { mesh: THREE.Group; value: number; minSize: number; absorbed: boolean; breaking?: boolean; remaining?: number; home?: THREE.Vector3; moving?: {axis:'x'|'z'; speed:number}; pulling?: boolean };
 type Particle = { mesh: THREE.Mesh; velocity: THREE.Vector3; life: number; maxLife: number };
 const objects: FoodObject[] = [];
 const particles: Particle[] = [];
@@ -60,7 +60,7 @@ const buildingColors=['#f2a66d','#e9c66e','#83b6c9','#b39ad4','#e58e91','#9fc28d
 for(let x=-22;x<=22;x+=10){
   for(let z=-22;z<=22;z+=10){
     if(Math.abs(x)<7 || Math.abs(z)<7) continue;
-    const h=3.5+((Math.abs(x*3+z*7)%7)*0.9), w=5.2, d=5.2;
+    const h=3.5+((Math.abs(x*3+z*7)%7)*1.6), w=5.2, d=5.2;
     const building = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(buildingColors[Math.abs(x+z)%buildingColors.length]));
     body.position.y=h/2; body.castShadow=true; body.receiveShadow=true; building.add(body);
@@ -77,20 +77,22 @@ for(let x=-22;x<=22;x+=10){
 }
 for(const [x,z] of [[-12,-12],[12,12],[-12,12],[12,-12]] as number[][]){
   const park=new THREE.Mesh(new THREE.BoxGeometry(6,0.12,6),mat('#6fae72'));
-  park.position.set(x,0.03,z); park.receiveShadow=true; scene.add(park);
+  park.receiveShadow=true; const pg=new THREE.Group();pg.position.set(x,.03,z);pg.add(park);scene.add(pg);objects.push({mesh:pg,value:60,minSize:2.4,absorbed:false});
   for(let i=0;i<4;i++){
     const tx=x+(i%2?1.5:-1.5), tz=z+(i<2?1.5:-1.5);
-    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,.9,7),mat('#8b6244')); trunk.position.set(tx,.52,tz); trunk.castShadow=true; scene.add(trunk);
-    const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(.85,1),mat(i%2?'#4d9b69':'#67ad70')); crown.position.set(tx,1.45,tz); crown.castShadow=true; scene.add(crown);
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,.9,7),mat('#8b6244')); trunk.position.set(0,.52,0); trunk.castShadow=true; const tree=new THREE.Group();tree.position.set(tx,0,tz);tree.add(trunk);
+    const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(.85,1),mat(i%2?'#4d9b69':'#67ad70')); crown.position.set(0,1.45,0); crown.castShadow=true; tree.add(crown);scene.add(tree);objects.push({mesh:tree,value:22,minSize:1.05,absorbed:false});
   }
 }
 const hole = new THREE.Group(); scene.add(hole);
-const core = new THREE.Mesh(new THREE.SphereGeometry(0.72,32,24),new THREE.MeshStandardMaterial({color:'#080817',roughness:.18,metalness:.25}));
-core.scale.set(1,0.48,1); core.position.y=.55; core.castShadow=true; hole.add(core);
-const ring = new THREE.Mesh(new THREE.TorusGeometry(.92,.16,12,64),new THREE.MeshStandardMaterial({color:'#8d5cff',emissive:'#5422b8',emissiveIntensity:1.4,metalness:.35,roughness:.3}));
-ring.rotation.x=Math.PI/2.35; ring.position.y=.56; hole.add(ring);
+const core = new THREE.Mesh(new THREE.CircleGeometry(.82,64),new THREE.MeshBasicMaterial({color:'#030309'}));
+core.rotation.x=-Math.PI/2; core.position.y=.115; hole.add(core);
+const ring = new THREE.Mesh(new THREE.TorusGeometry(.86,.045,8,64),new THREE.MeshStandardMaterial({color:'#8d5cff',emissive:'#5422b8',emissiveIntensity:1.4,metalness:.35,roughness:.3}));
+ring.rotation.x=Math.PI/2; ring.position.y=.12; hole.add(ring);
 const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.18,.045,8,64),new THREE.MeshStandardMaterial({color:'#45d9ed',emissive:'#168ba8',emissiveIntensity:1.1}));
-ring2.rotation.x=Math.PI/2.35; ring2.position.y=.57; hole.add(ring2);
+ring2.rotation.x=Math.PI/2; ring2.position.y=.13; hole.add(ring2);
+const vortex=new THREE.Group();hole.add(vortex);
+for(let j=0;j<5;j++){const points:THREE.Vector3[]=[];for(let i=0;i<=60;i++){const f=i/60,a=f*4+j*Math.PI*2/5,rr=1.17-f*.48;points.push(new THREE.Vector3(Math.cos(a)*rr,.14,Math.sin(a)*rr));}vortex.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:'#b77aff',transparent:true,opacity:.65})));}
 const glow = new THREE.PointLight('#8a5cff',2.2,5); glow.position.y=1; hole.add(glow);
 function burstParticles(position: THREE.Vector3, color: string){
   for(let i=0;i<10;i++){
@@ -138,6 +140,33 @@ for(let i=0;i<45;i++){
   if(Math.abs(x)<4 && Math.abs(z)<4){x+=Math.sign(x||1)*6;z+=Math.sign(z||1)*6;}
   makeObject(x,z,i);
 }
+function prop(x:number,z:number,value:number,minSize:number,parts:[number,number,number,string,number,number,number][],moving?:FoodObject['moving']){
+ const group=new THREE.Group();group.position.set(x,0,z);
+ for(const [w,h,d,c,px,py,pz] of parts){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(px,py,pz);group.add(m);}
+ scene.add(group);objects.push({mesh:group,value,minSize,absorbed:false,moving});return group;
+}
+for(let i=0;i<12;i++){
+ const axis=i%2?'x':'z',direction=i%4<2?1:-1,large=i%3===0;
+ const g=prop(axis==='x'?-34+i*5:2+direction*1.6,axis==='z'?-34+i*5:-2+direction*1.6,large?85:55,large?1.65:1.3,[[large?2.7:1.5,.55,.85,buildingColors[i%6],0,.43,0],[large?2.1:.7,.4,.75,'#b9dce8',0,.85,0],...([-1,1].flatMap(a=>[-1,1].map(b=>[.32,.32,.16,'#25313b',a*(large?.95:.48),.2,b*.45] as [number,number,number,string,number,number,number])))],{axis,speed:direction*(large?2.4:3.6)});
+ if(axis==='z')g.children.forEach(m=>{const x=m.position.x;m.position.x=-m.position.z;m.position.z=x;m.rotation.y=Math.PI/2;});
+}
+for(let i=0;i<16;i++){
+ const axis=i%2?'x':'z';
+ prop(axis==='x'?-34+i*4:-2.6,axis==='z'?-34+i*4:2.8,12,.82,[[.28,.45,.22,buildingColors[i%6],0,.58,0],[.24,.24,.24,'#edc3a0',0,.93,0],[.1,.35,.13,'#34465a',-.08,.18,0],[.1,.35,.13,'#34465a',.08,.18,0]],{axis,speed:i%4<2?1.2:-1.2});
+}
+for(let i=-30;i<=30;i+=10){
+ prop(i,3.8,18,.95,[[.12,2,.12,'#586575',0,1,0],[.5,.16,.3,'#fff0b0',.18,2,0]]);
+ prop(-3.8,i,15,.84,[[.45,.65,.45,'#4e8d80',0,.33,0]]);
+ prop(i,-7,8,.7,[[.32,.3,.3,'#e7b44c',0,.15,0]]);
+}
+for(const [x,z] of [[-4,-7],[7,3]]){
+ prop(x,z,25,1.05,[[.13,2,.13,'#465461',0,1,0],[.32,.7,.25,'#26323a',0,2,0],[.16,.16,.05,'#e65c5c',0,2.2,.15],[.16,.16,.05,'#eac65c',0,2,.15],[.16,.16,.05,'#5de58b',0,1.8,.15]]);
+ prop(x+2,z+2,45,1.4,[[2,.12,.8,'#647888',0,2,0],[.12,2,.12,'#647888',-.85,1,0],[.12,2,.12,'#647888',.85,1,0],[1.7,.15,.45,'#b78655',0,.5,0]]);
+}
+const victory=document.createElement('div');victory.style.cssText='display:none;position:fixed;inset:0;z-index:9999;background:#080b20cc;align-items:center;justify-content:center;text-align:center;color:white;font:18px system-ui;';
+const panel=document.createElement('div');panel.style.cssText='background:#202640;padding:32px;border-radius:24px;max-width:90vw;';
+const result=document.createElement('h2');const replay=document.createElement('button');replay.textContent='Играть снова';replay.style.cssText='padding:14px 28px;border:0;border-radius:14px;background:#9867ff;color:white;font:inherit;cursor:pointer';replay.onclick=()=>reset();panel.append(result,replay);victory.append(panel);document.body.append(victory);
+let won=false;
 for(const o of objects)o.home=o.mesh.position.clone();
 let districtBonus=false;
 let matter=0, radius=0.72, growth=0, level=1, absorbedCount=0;
@@ -152,7 +181,8 @@ function updateUI(){
   const target=growthTarget();
   progressEl.style.width=Math.min(100,growth/target*100)+'%';
   progressText.textContent=`${Math.floor(growth)} / ${target}`;
-  missionEl.textContent=level===1 ? 'Поглоти 3 небольших предмета, чтобы вырасти' : 'Отлично! Продолжай расти и открывай крупные объекты';
+  missionEl.textContent=level===1 ? 'Поглоти 3 небольших предмета, чтобы вырасти' : 'Город: '+Math.round(absorbedCount/objects.length*100)+'% уничтожено';
+ if(!won&&absorbedCount===objects.length){won=true;let best=matter;try{best=Math.max(matter,Number(localStorage.getItem('black-hole-best')||0));localStorage.setItem('black-hole-best',String(best));}catch{}result.textContent='Город уничтожен! Масса: '+matter+' · Рекорд: '+best;victory.style.display='flex';}
 }
 let toastTimer=0;
 function toast(msg:string){
@@ -181,14 +211,14 @@ function breakBuilding(o:FoodObject){
  wave.rotation.x=-Math.PI/2;wave.position.copy(o.mesh.position);wave.position.y=.12;scene.add(wave);waves.push({mesh:wave,age:0});
 }
 function reset(){
- districtBonus=false;
+ districtBonus=false;won=false;victory.style.display='none';keys.clear();
  for(const p of debris)disposeMesh(p.mesh);debris.length=0;
  for(const w of waves)disposeMesh(w.mesh);waves.length=0;
   matter=0;radius=.72;growth=0;level=1;absorbedCount=0;
   hole.position.set(0,0,0);hole.scale.setScalar(1);
   for(const p of particles){scene.remove(p.mesh);p.mesh.geometry.dispose();(p.mesh.material as THREE.Material).dispose();}
   particles.length=0;
-  for(const o of objects){o.absorbed=false;o.breaking=false;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}
+  for(const o of objects){o.absorbed=false;o.breaking=false;o.pulling=false;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}
   updateUI();toast('Готово. Начинай поглощать!');
 }
 document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click',reset);
@@ -212,7 +242,7 @@ const clock=new THREE.Clock();
 const desiredCamera=new THREE.Vector3();
 function animate(){
  requestAnimationFrame(animate);
- const dt=Math.min(clock.getDelta(),.04), t=clock.elapsedTime;
+ const dt=Math.min(clock.getDelta(),.04);
  let dx=0,dz=0;
  if(keys.has('w')||keys.has('arrowup'))dz-=1;
  if(keys.has('s')||keys.has('arrowdown'))dz+=1;
@@ -220,10 +250,10 @@ function animate(){
  if(keys.has('d')||keys.has('arrowright'))dx+=1;
  if(joystick.active){dx+=joystick.x;dz+=joystick.y;}
  const len=Math.hypot(dx,dz);
- if(len>0){dx/=len;dz/=len;hole.position.x+=dx*speed*dt;hole.position.z+=dz*speed*dt;}
+ if(len>0&&!won){dx/=len;dz/=len;hole.position.x+=dx*speed*dt;hole.position.z+=dz*speed*dt;}
  hole.position.x=THREE.MathUtils.clamp(hole.position.x,-39,39);
  hole.position.z=THREE.MathUtils.clamp(hole.position.z,-39,39);
- ring.rotation.z+=dt*.65;ring2.rotation.z-=dt*.42;core.rotation.y+=dt*.4;
+ ring.rotation.z+=dt*.65;ring2.rotation.z-=dt*.42;vortex.rotation.y+=dt*1.8;
  hole.scale.setScalar(THREE.MathUtils.damp(hole.scale.x,radius/.72,5,dt));
  for(let i=particles.length-1;i>=0;i--){
    const p=particles[i]; p.life-=dt;
@@ -253,14 +283,17 @@ function animate(){
  }
  for(const o of objects){
    if(o.absorbed||o.breaking)continue;
+   if(o.moving&&!o.pulling){const a=o.moving.axis;o.mesh.position[a]+=o.moving.speed*dt;if(o.mesh.position[a]>38)o.mesh.position[a]=-38;if(o.mesh.position[a]<-38)o.mesh.position[a]=38;}
    const ox=o.mesh.position.x-hole.position.x,oz=o.mesh.position.z-hole.position.z;
    const dist=Math.hypot(ox,oz);
-   if(radius>=o.minSize && dist<radius+1.15){
+   if(o.pulling||(radius>=o.minSize && dist<radius+1.15)){
+     o.pulling=true;
      if(o.mesh.userData.height){breakBuilding(o);continue;}
      o.mesh.position.x-=ox*Math.min(1,dt*5);
      o.mesh.position.z-=oz*Math.min(1,dt*5);
      o.mesh.rotation.y+=dt*3.2;
      o.mesh.rotation.x+=dt*1.1;
+     o.mesh.position.y-=dt*.35;
      o.mesh.scale.multiplyScalar(Math.max(.02,1-dt*2.6));
      if(o.mesh.scale.x<.09){
        o.absorbed=true;
@@ -278,7 +311,8 @@ function animate(){
  desiredCamera.set(hole.position.x+18,22,hole.position.z+18);
  camera.position.lerp(desiredCamera,1-Math.exp(-dt*3.5));
  camera.lookAt(hole.position.x,0,hole.position.z);
- hole.position.y=Math.sin(t*2.2)*.045;
+ hole.position.y=0;
+ camera.zoom=THREE.MathUtils.damp(camera.zoom,Math.max(.55,1/(1+(radius-.72)*.15)),3,dt);camera.updateProjectionMatrix();
  renderer.render(scene,camera);
 }
 updateUI();
