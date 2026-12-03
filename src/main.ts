@@ -99,6 +99,13 @@ for(let x=-84;x<=84;x+=12){
         parts.push([w*.65,.35,.12,'#fff0d6',0,2.82,d/2+.12],[w*.58,.07,.15,'#526574',0,2.82,d/2+.2]);
       }
       const g=prop(x,z,kind==='industrial'?100:65,2.5,parts);g.userData.height=h;g.userData.color=parts[0][3];
+      if(kind==='residential'){
+        const shape=new THREE.Shape();shape.moveTo(-w*.54,0);shape.lineTo(w*.54,0);shape.lineTo(0,1.45);shape.closePath();
+        const roofMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:d+.35,bevelEnabled:false}),mat('#a95549'));
+        roofMesh.position.set(0,h+.23,-(d+.35)/2);roofMesh.castShadow=true;g.add(roofMesh);
+        const chimney=new THREE.Mesh(new THREE.BoxGeometry(.48,1.15,.48),mat('#b97965'));chimney.position.set(w*.24,h+1.02,-.8);g.add(chimney);
+        g.userData.height=h+1.68;
+      }
       continue;
     }
     const variant=Math.abs((x/12)*7+(z/12)*13)%15; const h=3.5+variant*1.05, w=4.2+(variant%3)*1.2, d=4.2+(variant%4)*.7;
@@ -137,6 +144,13 @@ for(let x=-84;x<=84;x+=12){
       detail(w*.68,.18,.08,accent,0,1.61,d/2+.39);
     }else{
       detail(w*.65,.35,.15,accent,0,1.75,d/2+.09);
+    }
+    if(variant%4===0){
+      detail(w*.74,.65,d*.74,accent,0,h+.42,0);
+      detail(w*.48,.18,d*.48,trim,0,h+.84,0);
+    }else if(variant%4===2){
+      detail(w*.8,.25,d*.8,dark,0,h+.24,0);
+      detail(.12,1.05,.12,dark,w*.24,h+.8,0);
     }
     building.position.set(x,0,z); scene.add(building);
     building.userData.height=h; building.userData.color=buildingColors[((x/12*7+z/12*11)%6+6)%6];
@@ -303,7 +317,7 @@ function sound(freq:number){if(!profile.sound||!audio||audio.state!=='running')r
 const menu=document.createElement('div');menu.style.cssText='position:fixed;inset:0;z-index:10000;background:linear-gradient(135deg,#090b22ed,#25174be8);display:flex;align-items:center;justify-content:center;color:white;font:16px system-ui;overflow:auto;';
 const menuPanel=document.createElement('div');menuPanel.style.cssText='width:min(580px,92vw);max-height:92vh;overflow:auto;padding:20px;box-sizing:border-box;text-align:center;';menu.append(menuPanel);document.body.append(menu);
 function action(label:string,fn:()=>void){const b=document.createElement('button');b.textContent=label;b.style.cssText='display:block;width:100%;margin:8px 0;padding:13px;border:1px solid #ffffff25;border-radius:12px;background:#42316c;color:white;font:inherit;cursor:pointer';b.onclick=fn;menuPanel.append(b);}
-function showMenu(){disconnectOnline();hideBots();playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · AI BATTLE 1.1 | 🪙 '+profile.coins;menuPanel.append(sub);
+function showMenu(){disconnectOnline();hideBots();playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · CITY 3.2 | 🪙 '+profile.coins;menuPanel.append(sub);
  action('CLASSIC · Уничтожь город',()=>start('classic'));action('TIME ATTACK · 120 секунд',()=>start('time'));action('ENDLESS · Бесконечные волны',()=>start('endless'));action('AI BATTLE · 180 секунд',()=>start('battle'));action('🌐 ONLINE · Создать комнату',()=>openOnlineRoom(true));action('🔑 ONLINE · Войти по коду',()=>openOnlineRoom(false));
  for(const [key,label] of [['speed','Скорость'],['size','Начальный размер'],['pull','Притяжение']] as const){const cost=50*(profile[key]+1);action(label+' · '+profile[key]+'/5 · '+(profile[key]>=5?'MAX':cost+' 🪙'),()=>{if(profile[key]<5&&profile.coins>=cost){profile.coins-=cost;profile[key]++;save();showMenu();}});}
  skinColors.forEach((c,i)=>{action(['Фиолетовый','Золотой','Бирюзовый','Розовый'][i]+' · '+(profile.skin===i?'Выбран':profile.owned.includes(i)?'Выбрать':'100 🪙'),()=>{if(!profile.owned.includes(i)){if(profile.coins<100)return;profile.coins-=100;profile.owned.push(i);}profile.skin=i;save();applySkin();showMenu();});const b=menuPanel.lastElementChild as HTMLElement;b.style.borderColor=c;});
