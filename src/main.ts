@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import './style.css';
 
-type FoodObject = { mesh: THREE.Group; value: number; minSize: number; absorbed: boolean };
+type FoodObject = { mesh: THREE.Group; value: number; minSize: number; absorbed: boolean; breaking?: boolean; remaining?: number; home?: THREE.Vector3 };
 type Particle = { mesh: THREE.Mesh; velocity: THREE.Vector3; life: number; maxLife: number };
 const objects: FoodObject[] = [];
 const particles: Particle[] = [];
+const debris: {mesh: THREE.Mesh; velocity: THREE.Vector3; owner: FoodObject; age: number}[]=[];
+const waves: {mesh: THREE.Mesh; age: number}[]=[];
 const root = document.querySelector<HTMLDivElement>('#game-root')!;
 const matterEl = document.querySelector<HTMLElement>('#matter')!;
 const sizeEl = document.querySelector<HTMLElement>('#size')!;
@@ -69,6 +71,7 @@ for(let x=-22;x<=22;x+=10){
       windows.position.set(0,yy,-d/2-0.035); building.add(windows);
     }
     building.position.set(x,0,z); scene.add(building);
+    building.userData.height=h; building.userData.color=buildingColors[Math.abs(x+z)%buildingColors.length];
     objects.push({mesh:building,value:90,minSize:1.92,absorbed:false});
   }
 }
@@ -135,6 +138,8 @@ for(let i=0;i<45;i++){
   if(Math.abs(x)<4 && Math.abs(z)<4){x+=Math.sign(x||1)*6;z+=Math.sign(z||1)*6;}
   makeObject(x,z,i);
 }
+for(const o of objects)o.home=o.mesh.position.clone();
+let districtBonus=false;
 let matter=0, radius=0.72, growth=0, level=1, absorbedCount=0;
 const keys=new Set<string>();
 let joystick={x:0,y:0,active:false};
@@ -154,12 +159,36 @@ function toast(msg:string){
   toastEl.textContent=msg;toastEl.classList.add('show');
   window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>toastEl.classList.remove('show'),1100);
 }
+function disposeMesh(mesh:THREE.Mesh){scene.remove(mesh);mesh.geometry.dispose();(mesh.material as THREE.Material).dispose();}
+function finishBuilding(o:FoodObject){
+ o.absorbed=true; o.breaking=false; matter+=o.value;growth+=o.value;absorbedCount++;
+ if(!districtBonus && objects.filter(x=>x.mesh.userData.height).every(x=>x.absorbed)){
+   districtBonus=true;matter+=500;growth+=500;toast('CITY CLEARED! +500 MATTER');
+ }else toast('+90 MATTER');
+ while(growth>=growthTarget()){growth-=growthTarget();level++;radius+=.16;}
+ burstParticles(hole.position,'#ffd166');updateUI();
+}
+function breakBuilding(o:FoodObject){
+ o.breaking=true;o.mesh.visible=false;o.remaining=18;
+ const h=Number(o.mesh.userData.height), color=String(o.mesh.userData.color);
+ for(let x=0;x<3;x++)for(let y=0;y<3;y++)for(let z=0;z<2;z++){
+   const mesh=new THREE.Mesh(new THREE.BoxGeometry(1.65,h/3*.94,2.48),mat(color));
+   mesh.position.copy(o.mesh.position).add(new THREE.Vector3((x-1)*1.73,(y+.5)*h/3,(z-.5)*2.6));
+   scene.add(mesh);
+   debris.push({mesh,owner:o,age:0,velocity:new THREE.Vector3((x-1)*2.5,2+Math.random()*3,(z-.5)*4)});
+ }
+ const wave=new THREE.Mesh(new THREE.RingGeometry(.8,1,48),new THREE.MeshBasicMaterial({color:'#ffd166',transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));
+ wave.rotation.x=-Math.PI/2;wave.position.copy(o.mesh.position);wave.position.y=.12;scene.add(wave);waves.push({mesh:wave,age:0});
+}
 function reset(){
+ districtBonus=false;
+ for(const p of debris)disposeMesh(p.mesh);debris.length=0;
+ for(const w of waves)disposeMesh(w.mesh);waves.length=0;
   matter=0;radius=.72;growth=0;level=1;absorbedCount=0;
   hole.position.set(0,0,0);hole.scale.setScalar(1);
   for(const p of particles){scene.remove(p.mesh);p.mesh.geometry.dispose();(p.mesh.material as THREE.Material).dispose();}
   particles.length=0;
-  for(const o of objects){o.absorbed=false;o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}
+  for(const o of objects){o.absorbed=false;o.breaking=false;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}
   updateUI();toast('Готово. Начинай поглощать!');
 }
 document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click',reset);
@@ -204,11 +233,30 @@ function animate(){
    p.mesh.scale.multiplyScalar(1-dt*0.8);
    if(p.life<=0){scene.remove(p.mesh);p.mesh.geometry.dispose();material.dispose();particles.splice(i,1);}
  }
+ for(let i=waves.length-1;i>=0;i--){
+   const w=waves[i];w.age+=dt;w.mesh.scale.setScalar(1+w.age*12);
+   (w.mesh.material as THREE.MeshBasicMaterial).opacity=Math.max(0,.8*(1-w.age/.65));
+   if(w.age>=.65){disposeMesh(w.mesh);waves.splice(i,1);}
+ }
+ for(let i=debris.length-1;i>=0;i--){
+   const p=debris[i];p.age+=dt;
+   if(p.age<.35){p.velocity.y-=9*dt;p.mesh.position.addScaledVector(p.velocity,dt);}
+   else{
+     const target=new THREE.Vector3(hole.position.x,.15,hole.position.z);
+     const delta=target.sub(p.mesh.position);
+     const distance=delta.length();
+     p.mesh.position.addScaledVector(delta,Math.min(1,dt*4));
+     if(distance<radius+1)p.mesh.scale.multiplyScalar(Math.exp(-dt*5));
+   }
+   p.mesh.rotation.x+=dt*2;p.mesh.rotation.z+=dt*1.5;
+   if(p.mesh.scale.x<.08){disposeMesh(p.mesh);debris.splice(i,1);p.owner.remaining=(p.owner.remaining??1)-1;if(p.owner.remaining===0)finishBuilding(p.owner);}
+ }
  for(const o of objects){
-   if(o.absorbed)continue;
+   if(o.absorbed||o.breaking)continue;
    const ox=o.mesh.position.x-hole.position.x,oz=o.mesh.position.z-hole.position.z;
    const dist=Math.hypot(ox,oz);
    if(radius>=o.minSize && dist<radius+1.15){
+     if(o.mesh.userData.height){breakBuilding(o);continue;}
      o.mesh.position.x-=ox*Math.min(1,dt*5);
      o.mesh.position.z-=oz*Math.min(1,dt*5);
      o.mesh.rotation.y+=dt*3.2;
