@@ -81,10 +81,10 @@ const glow = new THREE.PointLight('#8a5cff',2.2,5); glow.position.y=1; hole.add(
 const objects: FoodObject[]=[];
 const objectDefs=[
   {value:8,min:0.7,color:'#e9b84e',geo:'cylinder'},
-  {value:15,min:0.85,color:'#bd8752',geo:'box'},
-  {value:22,min:1.05,color:'#4f9c66',geo:'tree'},
-  {value:35,min:1.25,color:'#b77a50',geo:'bench'},
-  {value:55,min:1.55,color:'#e56e69',geo:'car'}
+  {value:15,min:0.84,color:'#bd8752',geo:'box'},
+  {value:22,min:0.99,color:'#4f9c66',geo:'tree'},
+  {value:35,min:1.14,color:'#b77a50',geo:'bench'},
+  {value:55,min:1.30,color:'#e56e69',geo:'car'}
 ];
 function makeObject(x:number,z:number,index:number){
   const def=objectDefs[index%objectDefs.length], group=new THREE.Group();
@@ -121,11 +121,12 @@ let matter=0, radius=0.72, growth=0, level=1, absorbedCount=0;
 const keys=new Set<string>();
 let joystick={x:0,y:0,active:false};
 const speed=7.2;
+function growthTarget(){ return 24+(level-1)*18; }
 function updateUI(){
   matterEl.textContent=String(matter);
   sizeEl.textContent=(radius/0.72).toFixed(1);
   levelEl.textContent=String(level);
-  const target=100+(level-1)*45;
+  const target=growthTarget();
   progressEl.style.width=Math.min(100,growth/target*100)+'%';
   progressText.textContent=`${Math.floor(growth)} / ${target}`;
   missionEl.textContent=absorbedCount < 5 ? `Поглоти ${5-absorbedCount} предметов, чтобы набрать энергию` : 'Отлично! Продолжай расти и открывай крупные объекты';
@@ -174,6 +175,7 @@ function animate(){
  hole.position.x=THREE.MathUtils.clamp(hole.position.x,-39,39);
  hole.position.z=THREE.MathUtils.clamp(hole.position.z,-39,39);
  ring.rotation.z+=dt*.65;ring2.rotation.z-=dt*.42;core.rotation.y+=dt*.4;
+ hole.scale.setScalar(THREE.MathUtils.damp(hole.scale.x,radius/.72,5,dt));
  for(const o of objects){
    if(o.absorbed)continue;
    const ox=o.mesh.position.x-hole.position.x,oz=o.mesh.position.z-hole.position.z;
@@ -184,8 +186,8 @@ function animate(){
      o.mesh.scale.multiplyScalar(Math.max(.02,1-dt*2.6));
      if(o.mesh.scale.x<.09){
        o.absorbed=true;o.mesh.visible=false;matter+=o.value;growth+=o.value;absorbedCount++;
-       const need=100+(level-1)*45;
-       if(growth>=need){growth-=need;level++;radius+=.13;hole.scale.setScalar(radius/.72);toast('LEVEL UP! Размер увеличен');}
+       const need=growthTarget();
+       if(growth>=need){growth-=need;level++;radius+=.16;toast('LEVEL UP! Размер увеличен');}
        else toast('+'+o.value+' MATTER');
        updateUI();
      }
