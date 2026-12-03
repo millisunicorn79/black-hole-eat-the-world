@@ -398,6 +398,7 @@ function connectOnline(code:string){
    const msg=JSON.parse(String(event.data)) as {type?:string;id?:string;players?:Array<{id:string;name:string;x:number;z:number;radius:number}>};
    if(msg.type==='welcome'&&typeof msg.id==='string'){onlineId=msg.id;if(Array.isArray(msg.players))syncRemotePlayers(msg.players);}
    if(msg.type==='players'&&Array.isArray(msg.players))syncRemotePlayers(msg.players);
+   if(msg.type==='movement'&&msg.player)updateRemoteMovement(msg.player);
    if(msg.type==='leave'&&typeof msg.id==='string'){removeRemotePlayer(msg.id);}
   }catch(e){console.warn('Invalid multiplayer message',e);}
  };
@@ -423,6 +424,16 @@ function syncRemotePlayers(players:Array<{id:string;name:string;x:number;z:numbe
  }
  for(const id of Array.from(remotePlayers.keys()))if(!visible.has(id))removeRemotePlayer(id);
  if(onlineRoom)onlineStatus.textContent='Комната '+onlineRoom+' · Игроков: '+(remotePlayers.size+1)+'\nКод для друга: '+onlineRoom+'\nГород пока не синхронизирован';
+}
+function updateRemoteMovement(player:{id:string;x:number;z:number;radius?:number;name?:string}){
+ if(!player||typeof player.id!=='string'||player.id===onlineId||!Number.isFinite(player.x)||!Number.isFinite(player.z))return;
+ let p=remotePlayers.get(player.id);
+ if(!p){syncRemotePlayers([{id:player.id,name:player.name||'Player',x:player.x,z:player.z,radius:player.radius||.72},...Array.from(remotePlayers.entries()).map(([id,old])=>({id,name:old.name,x:old.target.x,z:old.target.z,radius:old.radius}))]);return;}
+ const now=performance.now(),elapsed=(now-p.receivedAt)/1000;
+ const nx=THREE.MathUtils.clamp(player.x,-116,116),nz=THREE.MathUtils.clamp(player.z,-116,116);
+ if(elapsed>=.01){const v=new THREE.Vector3((nx-p.target.x)/elapsed,0,(nz-p.target.z)/elapsed);if(v.length()>60)v.setLength(60);p.velocity.lerp(v,.65);}
+ p.receivedAt=now;p.target.set(nx,0,nz);
+ if(Number.isFinite(player.radius))p.radius=THREE.MathUtils.clamp(player.radius!, .72,50);
 }
 function tickOnline(dt:number){
  if(mode!=='online')return;
