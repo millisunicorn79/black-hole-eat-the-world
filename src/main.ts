@@ -301,6 +301,37 @@ for(const o of objects){
  vehiclePart(g,.06,.12,.48,'#384650',L/2+.02,.27,0);
  vehiclePart(g,.06,.12,.48,'#9aaab3',-L/2-.02,.27,0);
 }
+// Living City: articulated pedestrians and central architectural landmarks.
+for(const o of objects){
+ if(o.value!==12||!o.moving)continue;
+ const g=o.mesh;const first=g.children[0];const color=first instanceof THREE.Mesh?'#'+(first.material as THREE.MeshStandardMaterial).color.getHexString():'#d37b63';
+ g.clear();g.rotation.y=o.moving.axis==='x'?(o.moving.speed>0?Math.PI/2:-Math.PI/2):(o.moving.speed>0?0:Math.PI);
+ vehiclePart(g,.28,.39,.22,color,0,.59,0);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.145,10,8),mat('#e7b28b'));head.position.y=.94;g.add(head);
+ const hair=new THREE.Mesh(new THREE.SphereGeometry(.149,10,6,0,Math.PI*2,0,Math.PI*.48),mat('#49352e'));hair.position.y=.98;g.add(hair);
+ const limbs:THREE.Group[]=[];
+ for(const side of [-1,1]){
+  const leg=new THREE.Group();leg.position.set(side*.085,.42,0);vehiclePart(leg,.11,.32,.12,'#34465a',0,-.16,0);vehiclePart(leg,.12,.09,.22,'#27313a',0,-.34,.04);g.add(leg);limbs.push(leg);
+  const arm=new THREE.Group();arm.position.set(side*.19,.73,0);vehiclePart(arm,.09,.24,.1,color,0,-.1,0);vehiclePart(arm,.085,.1,.09,'#e7b28b',0,-.25,0);g.add(arm);limbs.push(arm);
+ }
+ g.userData.limbs=limbs;
+}
+for(const o of objects){
+ const g=o.mesh;if(!g.userData.height||Math.abs(g.position.x)>36||Math.abs(g.position.z)>36)continue;
+ const h=Number(g.userData.height),variant=Math.abs(Math.round(g.position.x/12)+Math.round(g.position.z/12)*3)%4;
+ if(variant===0){
+  const bounds=new THREE.Box3().setFromObject(g),size=bounds.getSize(new THREE.Vector3());
+  const roof=new THREE.Mesh(new THREE.CylinderGeometry(0,1,1.7,4,1),mat('#b85d4d'));roof.rotation.y=Math.PI/4;roof.scale.set(size.x*.76,1,size.z*.76);roof.position.y=h+.9;g.add(roof);
+ }else if(variant===1){
+  const bounds=new THREE.Box3().setFromObject(g),size=bounds.getSize(new THREE.Vector3());
+  for(const side of [-1,1]){vehiclePart(g,.14,h*.8,.16,'#c9e8ef',side*size.x*.32,h*.48,size.z*.5+.03);}
+  vehiclePart(g,size.x*.58,.75,size.z*.58,'#507e98',0,h+.5,0);
+ }
+}
+for(const [x,z] of [[-12,-12],[12,12],[-12,12],[12,-12]]){
+ const g=prop(x,z,24,1.1,[[1.6,.18,1.6,'#e5d6bd',0,.12,0],[1.35,.12,1.35,'#58b9d1',0,.27,0],[.22,.65,.22,'#d7e7e8',0,.54,0]]);
+ const jet=new THREE.Mesh(new THREE.CylinderGeometry(.035,.07,.55,8),mat('#a9e8f3'));jet.position.y=.98;g.add(jet);
+}
 const victory=document.createElement('div');victory.style.cssText='display:none;position:fixed;inset:0;z-index:9999;background:#080b20cc;align-items:center;justify-content:center;text-align:center;color:white;font:18px system-ui;';
 const panel=document.createElement('div');panel.style.cssText='background:#202640;padding:32px;border-radius:24px;max-width:90vw;';
 const result=document.createElement('h2');const replay=document.createElement('button');replay.textContent='Играть снова';replay.style.cssText='padding:14px 28px;border:0;border-radius:14px;background:#9867ff;color:white;font:inherit;cursor:pointer';replay.onclick=()=>showMenu();replay.textContent='В главное меню';panel.append(result,replay);victory.append(panel);document.body.append(victory);
@@ -317,7 +348,7 @@ function sound(freq:number){if(!profile.sound||!audio||audio.state!=='running')r
 const menu=document.createElement('div');menu.style.cssText='position:fixed;inset:0;z-index:10000;background:linear-gradient(135deg,#090b22ed,#25174be8);display:flex;align-items:center;justify-content:center;color:white;font:16px system-ui;overflow:auto;';
 const menuPanel=document.createElement('div');menuPanel.style.cssText='width:min(580px,92vw);max-height:92vh;overflow:auto;padding:20px;box-sizing:border-box;text-align:center;';menu.append(menuPanel);document.body.append(menu);
 function action(label:string,fn:()=>void){const b=document.createElement('button');b.textContent=label;b.style.cssText='display:block;width:100%;margin:8px 0;padding:13px;border:1px solid #ffffff25;border-radius:12px;background:#42316c;color:white;font:inherit;cursor:pointer';b.onclick=fn;menuPanel.append(b);}
-function showMenu(){disconnectOnline();hideBots();playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · CITY 3.2 | 🪙 '+profile.coins;menuPanel.append(sub);
+function showMenu(){disconnectOnline();hideBots();playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · CITY 3.3 | 🪙 '+profile.coins;menuPanel.append(sub);
  action('CLASSIC · Уничтожь город',()=>start('classic'));action('TIME ATTACK · 120 секунд',()=>start('time'));action('ENDLESS · Бесконечные волны',()=>start('endless'));action('AI BATTLE · 180 секунд',()=>start('battle'));action('🌐 ONLINE · Создать комнату',()=>openOnlineRoom(true));action('🔑 ONLINE · Войти по коду',()=>openOnlineRoom(false));
  for(const [key,label] of [['speed','Скорость'],['size','Начальный размер'],['pull','Притяжение']] as const){const cost=50*(profile[key]+1);action(label+' · '+profile[key]+'/5 · '+(profile[key]>=5?'MAX':cost+' 🪙'),()=>{if(profile[key]<5&&profile.coins>=cost){profile.coins-=cost;profile[key]++;save();showMenu();}});}
  skinColors.forEach((c,i)=>{action(['Фиолетовый','Золотой','Бирюзовый','Розовый'][i]+' · '+(profile.skin===i?'Выбран':profile.owned.includes(i)?'Выбрать':'100 🪙'),()=>{if(!profile.owned.includes(i)){if(profile.coins<100)return;profile.coins-=100;profile.owned.push(i);}profile.skin=i;save();applySkin();showMenu();});const b=menuPanel.lastElementChild as HTMLElement;b.style.borderColor=c;});
@@ -572,6 +603,7 @@ function animate(){
  for(const o of objects){
    if(o.absorbed||o.breaking)continue;
 
+   if(o.moving&&!o.pulling&&o.mesh.userData.limbs){const limbs=o.mesh.userData.limbs as THREE.Group[];const swing=Math.sin(performance.now()*.009+o.mesh.position.x)*.55;for(let i=0;i<limbs.length;i++)limbs[i].rotation.x=(i===0||i===3?1:-1)*swing;}
    if(o.moving&&!o.pulling){const a=o.moving.axis;o.mesh.position[a]+=o.moving.speed*dt;if(o.mesh.position[a]>116)o.mesh.position[a]=-116;if(o.mesh.position[a]<-116)o.mesh.position[a]=116;}
    const ox=o.mesh.position.x-hole.position.x,oz=o.mesh.position.z-hole.position.z;
    const dist=Math.hypot(ox,oz);
