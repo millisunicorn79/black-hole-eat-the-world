@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import './style.css';
+import RAPIER from '@dimforge/rapier3d-compat';
 
 type FoodObject = { mesh: THREE.Group; value: number; minSize: number; absorbed: boolean; breaking?: boolean; remaining?: number; home?: THREE.Vector3; moving?: {axis:'x'|'z'; speed:number}; pulling?: boolean; fitRadius?: number; fall?: number; height?: number; vy?: number; tilt?: THREE.Vector3 };
 type Particle = { mesh: THREE.Mesh; velocity: THREE.Vector3; life: number; maxLife: number };
 const objects: FoodObject[] = [];
+let physics: RAPIER.World | undefined;
+const bodies = new Map<FoodObject,{body:RAPIER.RigidBody;center:THREE.Vector3}>();
+function clearPhysics(){if(physics){for(const p of bodies.values())physics.removeRigidBody(p.body);}bodies.clear();}
+function beginFall(o:FoodObject){if(!physics)return;const bounds=new THREE.Box3().setFromObject(o.mesh),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3()).sub(o.mesh.position).applyQuaternion(o.mesh.quaternion.clone().invert());const pos=o.mesh.position.clone().add(center.clone().applyQuaternion(o.mesh.quaternion));const body=physics.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x,pos.y,pos.z).setRotation(o.mesh.quaternion).setLinearDamping(.2).setAngularDamping(.6).setCcdEnabled(true));physics.createCollider(RAPIER.ColliderDesc.cuboid(Math.max(.05,size.x*.46),Math.max(.05,size.y*.46),Math.max(.05,size.z*.46)).setDensity(1).setFriction(.6),body);body.setAngvel({x:(hole.position.z-o.mesh.position.z)*.35,z:(o.mesh.position.x-hole.position.x)*.35,y:0},true);bodies.set(o,{body,center});}
 const particles: Particle[] = [];
 const debris: {mesh: THREE.Mesh; velocity: THREE.Vector3; owner: FoodObject; age: number}[]=[];
 const waves: {mesh: THREE.Mesh; age: number}[]=[];
@@ -216,7 +221,7 @@ function sound(freq:number){if(!profile.sound||!audio||audio.state!=='running')r
 const menu=document.createElement('div');menu.style.cssText='position:fixed;inset:0;z-index:10000;background:linear-gradient(135deg,#090b22ed,#25174be8);display:flex;align-items:center;justify-content:center;color:white;font:16px system-ui;overflow:auto;';
 const menuPanel=document.createElement('div');menuPanel.style.cssText='width:min(580px,92vw);max-height:92vh;overflow:auto;padding:20px;box-sizing:border-box;text-align:center;';menu.append(menuPanel);document.body.append(menu);
 function action(label:string,fn:()=>void){const b=document.createElement('button');b.textContent=label;b.style.cssText='display:block;width:100%;margin:8px 0;padding:13px;border:1px solid #ffffff25;border-radius:12px;background:#42316c;color:white;font:inherit;cursor:pointer';b.onclick=fn;menuPanel.append(b);}
-function showMenu(){playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · REAL CITY 0.8.1 | 🪙 '+profile.coins;menuPanel.append(sub);
+function showMenu(){playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · REAL PHYSICS 0.9 | 🪙 '+profile.coins;menuPanel.append(sub);
  action('CLASSIC · Уничтожь город',()=>start('classic'));action('TIME ATTACK · 120 секунд',()=>start('time'));action('ENDLESS · Бесконечные волны',()=>start('endless'));
  for(const [key,label] of [['speed','Скорость'],['size','Начальный размер'],['pull','Притяжение']] as const){const cost=50*(profile[key]+1);action(label+' · '+profile[key]+'/5 · '+(profile[key]>=5?'MAX':cost+' 🪙'),()=>{if(profile[key]<5&&profile.coins>=cost){profile.coins-=cost;profile[key]++;save();showMenu();}});}
  skinColors.forEach((c,i)=>{action(['Фиолетовый','Золотой','Бирюзовый','Розовый'][i]+' · '+(profile.skin===i?'Выбран':profile.owned.includes(i)?'Выбрать':'100 🪙'),()=>{if(!profile.owned.includes(i)){if(profile.coins<100)return;profile.coins-=100;profile.owned.push(i);}profile.skin=i;save();applySkin();showMenu();});const b=menuPanel.lastElementChild as HTMLElement;b.style.borderColor=c;});
@@ -265,7 +270,7 @@ function finishBuilding(o:FoodObject){
  sound(90);burstParticles(hole.position,'#ffd166');updateUI();
 }
 function reset(){
- remainingTime=120;applySkin();
+ remainingTime=120;applySkin();clearPhysics();
  districtBonus=false;won=false;victory.style.display='none';keys.clear();
  for(const p of debris)disposeMesh(p.mesh);debris.length=0;
  for(const w of waves)disposeMesh(w.mesh);waves.length=0;
@@ -341,6 +346,7 @@ function animate(){
    p.mesh.rotation.x+=dt*2;p.mesh.rotation.z+=dt*1.5;
    if(p.mesh.scale.x<.08){disposeMesh(p.mesh);debris.splice(i,1);p.owner.remaining=(p.owner.remaining??1)-1;if(p.owner.remaining===0)finishBuilding(p.owner);}
  }
+ if(physics){physics.timestep=dt>0?dt:1/60;physics.step();}
  for(const o of objects){
    if(o.absorbed||o.breaking)continue;
 
@@ -348,16 +354,19 @@ function animate(){
    const ox=o.mesh.position.x-hole.position.x,oz=o.mesh.position.z-hole.position.z;
    const dist=Math.hypot(ox,oz);
    if(o.pulling||(hole.scale.x*.72>=(o.fitRadius??o.minSize) && dist<Math.max(.25,radius*1.12-(o.fitRadius??o.minSize)*.65)+profile.pull*.08)){
-     if(!o.pulling){o.pulling=true;o.vy=0;o.tilt=new THREE.Vector3(-oz,0,ox).normalize();}
+     if(!o.pulling){o.pulling=true;o.vy=0;o.tilt=new THREE.Vector3(-oz,0,ox).normalize();beginFall(o);}
      o.fall=(o.fall??0)+dt;
+     const active=bodies.get(o);
+     if(active){const {body,center}=active;const p=body.translation(),q=body.rotation();o.mesh.quaternion.set(q.x,q.y,q.z,q.w);o.mesh.position.set(p.x,p.y,p.z).sub(center.clone().applyQuaternion(o.mesh.quaternion));const v=body.linvel();body.setLinvel({x:THREE.MathUtils.clamp((hole.position.x-p.x)*3,-12,12),y:v.y,z:THREE.MathUtils.clamp((hole.position.z-p.z)*3,-12,12)},true);}else{
      o.mesh.position.x-=ox*Math.min(1,dt*7);
      o.mesh.position.z-=oz*Math.min(1,dt*7);
      const tilt=o.tilt??new THREE.Vector3(1,0,0);
      o.mesh.rotation.x=tilt.x*Math.min(1.15,o.fall*2);
      o.mesh.rotation.z=tilt.z*Math.min(1.15,o.fall*2);
      o.vy=(o.vy??0)-18*dt;
-     o.mesh.position.y+=o.vy*dt;
+     o.mesh.position.y+=o.vy*dt;}
      if(o.mesh.position.y<-(o.height??1)-.5){
+       if(active&&physics){physics.removeRigidBody(active.body);bodies.delete(o);}
        o.absorbed=true;
        burstParticles(o.mesh.position,o.value>=80?'#ffd166':'#8d5cff');
        if(o.mesh.userData.height){finishBuilding(o);o.mesh.visible=false;continue;}
@@ -387,6 +396,7 @@ function animate(){
  renderer.render(scene,camera);
 }
 updateUI();applySkin();showMenu();
+void RAPIER.init().then(()=>{physics=new RAPIER.World({x:0,y:-18,z:0});}).catch(e=>{console.error('Physics initialization failed',e);toast('Резервная физика');});
 animate();
 window.addEventListener('resize',()=>{
  const aspect=window.innerWidth/window.innerHeight, frustum=17;
