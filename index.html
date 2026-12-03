@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#10182b" />
+    <title>BLACK HOLE: EAT THE WORLD</title>
+  </head>
+  <body>
+    <div id="game-root">
+      <div class="topbar">
+        <div class="brand"><span class="brand-mark">●</span><span>BLACK HOLE</span><small>EAT THE WORLD</small></div>
+        <div class="stats">
+          <div class="stat"><span>MATTER</span><strong id="matter">0</strong></div>
+          <div class="stat"><span>SIZE</span><strong id="size">1.0</strong></div>
+          <div class="stat"><span>LEVEL</span><strong id="level">1</strong></div>
+        </div>
+      </div>
+      <div class="mission"><span class="mission-dot"></span><span id="mission">Поглоти 5 предметов, чтобы вырасти</span></div>
+      <div class="hint" id="hint">WASD / стрелки · На телефоне используй джойстик</div>
+      <div class="bottom-ui">
+        <div class="progress-wrap"><div class="progress-label"><span>ЭНЕРГИЯ РОСТА</span><b id="progress-text">0 / 100</b></div><div class="progress"><i id="progress"></i></div></div>
+        <button id="reset" type="button">↻ Заново</button>
+      </div>
+      <div class="joystick" id="joystick"><div class="stick" id="stick"></div></div>
+      <div class="toast" id="toast"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
