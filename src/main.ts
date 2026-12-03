@@ -348,7 +348,7 @@ function sound(freq:number){if(!profile.sound||!audio||audio.state!=='running')r
 const menu=document.createElement('div');menu.style.cssText='position:fixed;inset:0;z-index:10000;background:linear-gradient(135deg,#090b22ed,#25174be8);display:flex;align-items:center;justify-content:center;color:white;font:16px system-ui;overflow:auto;';
 const menuPanel=document.createElement('div');menuPanel.style.cssText='width:min(580px,92vw);max-height:92vh;overflow:auto;padding:20px;box-sizing:border-box;text-align:center;';menu.append(menuPanel);document.body.append(menu);
 function action(label:string,fn:()=>void){const b=document.createElement('button');b.textContent=label;b.style.cssText='display:block;width:100%;margin:8px 0;padding:13px;border:1px solid #ffffff25;border-radius:12px;background:#42316c;color:white;font:inherit;cursor:pointer';b.onclick=fn;menuPanel.append(b);}
-function showMenu(){disconnectOnline();hideBots();playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · CITY 3.3 | 🪙 '+profile.coins;menuPanel.append(sub);
+function showMenu(){disconnectOnline();hideBots();playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · CITY 3.4 | 🪙 '+profile.coins;menuPanel.append(sub);
  action('CLASSIC · Уничтожь город',()=>start('classic'));action('TIME ATTACK · 120 секунд',()=>start('time'));action('ENDLESS · Бесконечные волны',()=>start('endless'));action('AI BATTLE · 180 секунд',()=>start('battle'));action('🌐 ONLINE · Создать комнату',()=>openOnlineRoom(true));action('🔑 ONLINE · Войти по коду',()=>openOnlineRoom(false));
  for(const [key,label] of [['speed','Скорость'],['size','Начальный размер'],['pull','Притяжение']] as const){const cost=50*(profile[key]+1);action(label+' · '+profile[key]+'/5 · '+(profile[key]>=5?'MAX':cost+' 🪙'),()=>{if(profile[key]<5&&profile.coins>=cost){profile.coins-=cost;profile[key]++;save();showMenu();}});}
  skinColors.forEach((c,i)=>{action(['Фиолетовый','Золотой','Бирюзовый','Розовый'][i]+' · '+(profile.skin===i?'Выбран':profile.owned.includes(i)?'Выбрать':'100 🪙'),()=>{if(!profile.owned.includes(i)){if(profile.coins<100)return;profile.coins-=100;profile.owned.push(i);}profile.skin=i;save();applySkin();showMenu();});const b=menuPanel.lastElementChild as HTMLElement;b.style.borderColor=c;});
@@ -608,8 +608,18 @@ function animate(){
    const ox=o.mesh.position.x-hole.position.x,oz=o.mesh.position.z-hole.position.z;
    const dist=Math.hypot(ox,oz);
    if(o.pulling||(hole.scale.x*.72>=(o.fitRadius??o.minSize) && dist<Math.max(.25,radius*1.12-(o.fitRadius??o.minSize)*.65)+profile.pull*.08)){
-     if(!o.pulling){o.pulling=true;o.vy=0;o.tilt=new THREE.Vector3(-oz,0,ox).normalize();beginFall(o);}
+     if(!o.pulling){o.pulling=true;o.vy=0;o.tilt=new THREE.Vector3(oz,0,-ox).normalize();o.mesh.userData.fallRotation=o.mesh.quaternion.clone();}
      o.fall=(o.fall??0)+dt;
+     const delay=o.mesh.userData.height ? .42 : o.value>=55 ? .23 : .09;
+     if(o.fall<delay){
+       const axis=o.tilt??new THREE.Vector3(1,0,0);
+       const q=new THREE.Quaternion().setFromAxisAngle(axis,Math.min(.65,o.fall/delay*.65));
+       o.mesh.quaternion.copy(q.multiply(o.mesh.userData.fallRotation as THREE.Quaternion));
+       o.mesh.position.x-=ox*Math.min(1,dt*2);
+       o.mesh.position.z-=oz*Math.min(1,dt*2);
+       continue;
+     }
+     if(o.fall-dt<delay)beginFall(o);
      const active=bodies.get(o);
      if(active){const {body,center}=active;const p=body.translation(),q=body.rotation();o.mesh.quaternion.set(q.x,q.y,q.z,q.w);o.mesh.position.set(p.x,p.y,p.z).sub(center.clone().applyQuaternion(o.mesh.quaternion));const v=body.linvel();body.setLinvel({x:THREE.MathUtils.clamp((hole.position.x-p.x)*3,-12,12),y:v.y,z:THREE.MathUtils.clamp((hole.position.z-p.z)*3,-12,12)},true);}else{
      o.mesh.position.x-=ox*Math.min(1,dt*7);
