@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 
-type FoodObject = { mesh: THREE.Group; value: number; minSize: number; absorbed: boolean; breaking?: boolean; remaining?: number; home?: THREE.Vector3; moving?: {axis:'x'|'z'; speed:number}; pulling?: boolean; fitRadius?: number; fall?: number };
+type FoodObject = { mesh: THREE.Group; value: number; minSize: number; absorbed: boolean; breaking?: boolean; remaining?: number; home?: THREE.Vector3; moving?: {axis:'x'|'z'; speed:number}; pulling?: boolean; fitRadius?: number; fall?: number; height?: number; vy?: number; tilt?: THREE.Vector3 };
 type Particle = { mesh: THREE.Mesh; velocity: THREE.Vector3; life: number; maxLife: number };
 const objects: FoodObject[] = [];
 const particles: Particle[] = [];
@@ -91,7 +91,7 @@ for(const [x,z] of [[-12,-12],[12,12],[-12,12],[12,-12]] as number[][]){
   }
 }
 const hole = new THREE.Group(); scene.add(hole);
-const core = new THREE.Mesh(new THREE.CircleGeometry(.82,64),new THREE.MeshBasicMaterial({color:'#030309'}));
+const core = new THREE.Mesh(new THREE.CircleGeometry(.82,64),new THREE.ShaderMaterial({vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 vUv; void main(){float r=length(vUv-.5)*2.;float rim=smoothstep(.55,1.,r);gl_FragColor=vec4(mix(vec3(.005,.004,.015),vec3(.16,.075,.29),rim),1.);}'}));
 core.rotation.x=-Math.PI/2; core.position.y=.115; hole.add(core);
 const ring = new THREE.Mesh(new THREE.TorusGeometry(.86,.045,8,64),new THREE.MeshStandardMaterial({color:'#8d5cff',emissive:'#5422b8',emissiveIntensity:1.4,metalness:.35,roughness:.3}));
 ring.rotation.x=Math.PI/2; ring.position.y=.12; hole.add(ring);
@@ -201,7 +201,7 @@ let won=false;
 for(const o of objects){
  o.home=o.mesh.position.clone();
  const bounds=new THREE.Box3().setFromObject(o.mesh), size=bounds.getSize(new THREE.Vector3());
- o.fitRadius=Math.max(o.minSize,Math.hypot(size.x,size.z)*.5/1.12);
+ o.height=size.y; o.fitRadius=Math.max(o.minSize,Math.hypot(size.x,size.z)*.5/1.12, o.mesh.userData.height?size.y*.43:0);
 }
 let districtBonus=false;
 let matter=0, radius=0.72, growth=0, level=1, absorbedCount=0;
@@ -254,7 +254,7 @@ function reset(){
   hole.position.set(0,0,0);hole.scale.setScalar(1);
   for(const p of particles){scene.remove(p.mesh);p.mesh.geometry.dispose();(p.mesh.material as THREE.Material).dispose();}
   particles.length=0;
-  for(const o of objects){o.absorbed=false;o.breaking=false;o.pulling=false;o.fall=0;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}
+  for(const o of objects){o.absorbed=false;o.breaking=false;o.pulling=false;o.fall=0;o.vy=0;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}
   updateUI();toast('Готово. Начинай поглощать!');
 }
 document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click',()=>start(mode));
@@ -274,12 +274,14 @@ function moveStick(e:PointerEvent){
 }
 function endStick(){pointerId=null;joystick.active=false;joystick.x=0;joystick.y=0;stickEl.style.transform='translate(0,0)';}
 joystickEl.addEventListener('pointerup',endStick);joystickEl.addEventListener('pointercancel',endStick);
+const floating=document.createElement('div');floating.style.cssText='position:fixed;z-index:15;pointer-events:none;color:white;text-shadow:0 1px 4px #000;font:700 13px system-ui;text-align:center;transform:translate(-50%,0)';document.body.append(floating);
+const bar=document.createElement('div');bar.style.cssText='height:5px;width:78px;background:#222944;border-radius:8px;overflow:hidden';const fill=document.createElement('div');fill.style.cssText='height:100%;background:#c9a4ff';bar.append(fill);const floatingText=document.createElement('div');floating.append(bar,floatingText);
 const clock=new THREE.Clock();
 const desiredCamera=new THREE.Vector3();
 function animate(){
  requestAnimationFrame(animate);
  const dt=Math.min(clock.getDelta(),.04);
- if(!playing){renderer.render(scene,camera);return;}
+ if(!playing){floating.style.display='none';renderer.render(scene,camera);return;}
  if(mode==='time'){remainingTime=Math.max(0,remainingTime-dt);if(remainingTime===0){endRound();return;}}
  let dx=0,dz=0;
  if(keys.has('w')||keys.has('arrowup'))dz-=1;
@@ -325,17 +327,19 @@ function animate(){
    const ox=o.mesh.position.x-hole.position.x,oz=o.mesh.position.z-hole.position.z;
    const dist=Math.hypot(ox,oz);
    if(o.pulling||(radius>=(o.fitRadius??o.minSize) && dist<Math.max(.25,radius*1.12-(o.fitRadius??o.minSize)*.65)+profile.pull*.08)){
-     o.pulling=true;
-     if(o.mesh.userData.height && (o.fall??0)>.55){breakBuilding(o);continue;}
-     o.mesh.position.x-=ox*Math.min(1,dt*5);
-     o.mesh.position.z-=oz*Math.min(1,dt*5);
+     if(!o.pulling){o.pulling=true;o.vy=0;o.tilt=new THREE.Vector3(-oz,0,ox).normalize();}
      o.fall=(o.fall??0)+dt;
-     o.mesh.rotation.x=Math.min(.85,o.fall*1.5);
-     o.mesh.rotation.z=Math.min(.45,o.fall*.65);
-     o.mesh.position.y-=dt*(.8+o.fall*5);
-     if(o.fall>1.15){
+     o.mesh.position.x-=ox*Math.min(1,dt*7);
+     o.mesh.position.z-=oz*Math.min(1,dt*7);
+     const tilt=o.tilt??new THREE.Vector3(1,0,0);
+     o.mesh.rotation.x=tilt.x*Math.min(1.15,o.fall*2);
+     o.mesh.rotation.z=tilt.z*Math.min(1.15,o.fall*2);
+     o.vy=(o.vy??0)-18*dt;
+     o.mesh.position.y+=o.vy*dt;
+     if(o.mesh.position.y<-(o.height??1)-.5){
        o.absorbed=true;
        burstParticles(o.mesh.position,o.value>=80?'#ffd166':'#8d5cff');
+       if(o.mesh.userData.height){o.absorbed=false;breakBuilding(o);for(const p of debris){if(p.owner===o){p.mesh.position.copy(hole.position);p.mesh.scale.setScalar(.18);}}continue;}
        sound(260);o.mesh.visible=false;matter+=o.value;growth+=o.value;absorbedCount++;
        let leveledUp=false;
        while(growth>=growthTarget()){
@@ -346,7 +350,7 @@ function animate(){
      }
    }
  }
- if(mode==='endless'&&absorbedCount===objects.length){round++;districtBonus=false;absorbedCount=0;for(const o of objects){o.absorbed=false;o.breaking=false;o.pulling=false;o.fall=0;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}toast('Волна '+round);updateUI();}
+ if(mode==='endless'&&absorbedCount===objects.length){round++;districtBonus=false;absorbedCount=0;for(const o of objects){o.absorbed=false;o.breaking=false;o.pulling=false;o.fall=0;o.vy=0;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}toast('Волна '+round);updateUI();}
  if(mode==='time')missionEl.textContent='Осталось: '+Math.ceil(remainingTime)+' сек · '+Math.round(absorbedCount/objects.length*100)+'%';
  if(mode==='endless')missionEl.textContent='Волна '+round+' · '+Math.round(absorbedCount/objects.length*100)+'%';
  menuButton.textContent=mode==='endless'?'Завершить забег':'☰ Меню';
@@ -356,6 +360,8 @@ function animate(){
  camera.lookAt(hole.position.x,0,hole.position.z);
  hole.position.y=0;
  camera.zoom=THREE.MathUtils.damp(camera.zoom,Math.max(.55,1/(1+(radius-.72)*.15)),3,dt);camera.updateProjectionMatrix();
+ const screen=hole.position.clone().add(new THREE.Vector3(0,0,radius*1.4)).project(camera);
+ floating.style.left=(screen.x*.5+.5)*innerWidth+'px';floating.style.top=(-screen.y*.5+.5)*innerHeight+'px';floating.style.display=playing?'block':'none';fill.style.width=Math.min(100,growth/growthTarget()*100)+'%';floatingText.textContent='LV '+level;
  renderer.render(scene,camera);
 }
 updateUI();applySkin();showMenu();
