@@ -360,7 +360,7 @@ function battleTick(dt:number){
 }
 function botLabels(){for(const b of bots){if(!b.alive||!playing||mode!=='battle'){b.label.style.display='none';continue;}const p=b.mesh.position.clone().project(camera);b.label.style.display=Math.abs(p.x)<1&&Math.abs(p.y)<1?'block':'none';b.label.style.left=(p.x*.5+.5)*innerWidth+'px';b.label.style.top=(-p.y*.5+.5)*innerHeight+'px';b.label.textContent=b.name+' · '+b.mass;}}
 const ONLINE_WS='wss://black-hole-multiplayer.millisunicorn.workers.dev';
-type RemotePlayer={mesh:THREE.Group;target:THREE.Vector3;name:string;radius:number;label:HTMLDivElement};
+type RemotePlayer={mesh:THREE.Group;target:THREE.Vector3;name:string;radius:number;label:HTMLDivElement;velocity:THREE.Vector3;receivedAt:number};
 const remotePlayers=new Map<string,RemotePlayer>();
 let onlineSocket:WebSocket|null=null;
 let onlineId='',onlineRoom='',onlineName='',onlineClock=0;
@@ -414,9 +414,12 @@ function syncRemotePlayers(players:Array<{id:string;name:string;x:number;z:numbe
   const mesh=new THREE.Group(),face=new THREE.Mesh(new THREE.CircleGeometry(.82,48),new THREE.MeshBasicMaterial({color:'#0a0a17',side:THREE.DoubleSide})),edge=new THREE.Mesh(new THREE.TorusGeometry(.86,.045,8,48),new THREE.MeshBasicMaterial({color:'#ffcf73'}));
   face.rotation.x=-Math.PI/2;face.position.y=.12;edge.rotation.x=Math.PI/2;edge.position.y=.14;mesh.add(face,edge);scene.add(mesh);
   const label=document.createElement('div');label.style.cssText='position:fixed;z-index:14;pointer-events:none;color:#fff4cf;text-shadow:0 1px 5px #000;font:700 12px system-ui;transform:translate(-50%,-100%)';document.body.append(label);
-  p={mesh,target:new THREE.Vector3(player.x,0,player.z),radius:.72,name:player.name,label};mesh.position.copy(p.target);remotePlayers.set(player.id,p);
+  p={mesh,target:new THREE.Vector3(player.x,0,player.z),radius:.72,name:player.name,label,velocity:new THREE.Vector3(),receivedAt:performance.now()};mesh.position.copy(p.target);remotePlayers.set(player.id,p);
  }
- p.target.set(THREE.MathUtils.clamp(player.x,-116,116),0,THREE.MathUtils.clamp(player.z,-116,116));p.name=String(player.name||'Player').slice(0,20);p.radius=Number.isFinite(player.radius)?THREE.MathUtils.clamp(player.radius,.72,50):.72;
+ const now=performance.now(),elapsed=(now-p.receivedAt)/1000;
+ const nx=THREE.MathUtils.clamp(player.x,-116,116),nz=THREE.MathUtils.clamp(player.z,-116,116);
+ if(elapsed>=.015){const vx=(nx-p.target.x)/elapsed,vz=(nz-p.target.z)/elapsed;const v=new THREE.Vector3(vx,0,vz);if(v.length()>60)v.setLength(60);p.velocity.lerp(v,.75);p.receivedAt=now;}
+ p.target.set(nx,0,nz);p.name=String(player.name||'Player').slice(0,20);p.radius=Number.isFinite(player.radius)?THREE.MathUtils.clamp(player.radius,.72,50):.72;
  }
  for(const id of Array.from(remotePlayers.keys()))if(!visible.has(id))removeRemotePlayer(id);
  if(onlineRoom)onlineStatus.textContent='Комната '+onlineRoom+' · Игроков: '+(remotePlayers.size+1)+'\nКод для друга: '+onlineRoom+'\nГород пока не синхронизирован';
@@ -424,9 +427,9 @@ function syncRemotePlayers(players:Array<{id:string;name:string;x:number;z:numbe
 function tickOnline(dt:number){
  if(mode!=='online')return;
  onlineClock+=dt;
- if(onlineSocket?.readyState===WebSocket.OPEN&&onlineClock>=.08){onlineClock=0;onlineSocket.send(JSON.stringify({type:'move',x:hole.position.x,z:hole.position.z}));}
+ if(onlineSocket?.readyState===WebSocket.OPEN&&onlineClock>=.05&&onlineSocket.bufferedAmount<4096){onlineClock=0;onlineSocket.send(JSON.stringify({type:'move',x:hole.position.x,z:hole.position.z}));}
  for(const p of remotePlayers.values()){
-  p.mesh.position.lerp(p.target,1-Math.exp(-dt*12));p.mesh.scale.setScalar(THREE.MathUtils.damp(p.mesh.scale.x,p.radius/.72,6,dt));
+  const age=Math.max(0,(performance.now()-p.receivedAt)/1000);const lead=Math.min(age+.035,.10)*Math.max(0,1-Math.max(0,age-.12)/.12);const predicted=p.target.clone().addScaledVector(p.velocity,lead);predicted.x=THREE.MathUtils.clamp(predicted.x,-116,116);predicted.z=THREE.MathUtils.clamp(predicted.z,-116,116);p.mesh.position.lerp(predicted,1-Math.exp(-dt*18));p.mesh.scale.setScalar(THREE.MathUtils.damp(p.mesh.scale.x,p.radius/.72,6,dt));
   const coords=p.mesh.position.clone().project(camera);
   p.label.style.left=(coords.x*.5+.5)*innerWidth+'px';p.label.style.top=(-coords.y*.5+.5)*innerHeight+'px';
   p.label.style.display=Math.abs(coords.x)<1&&Math.abs(coords.y)<1?'block':'none';p.label.textContent=p.name;
