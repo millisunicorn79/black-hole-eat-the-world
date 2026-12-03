@@ -218,9 +218,11 @@ function animate(){
        o.absorbed=true;
        burstParticles(o.mesh.position,o.value>=80?'#ffd166':'#8d5cff');
        o.mesh.visible=false;matter+=o.value;growth+=o.value;absorbedCount++;
-       const need=growthTarget();
-       if(growth>=need){growth-=need;level++;radius+=.16;toast('LEVEL UP! Размер увеличен');}
-       else toast('+'+o.value+' MATTER');
+       let leveledUp=false;
+       while(growth>=growthTarget()){
+         growth-=growthTarget();level++;radius+=.16;leveledUp=true;
+       }
+       toast(leveledUp?'LEVEL UP! Размер увеличен':'+'+o.value+' MATTER');
        updateUI();
      }
    }
