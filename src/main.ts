@@ -20,7 +20,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#a9d9e8');
 scene.fog = new THREE.Fog('#a9d9e8', 100, 260);
 const camera = new THREE.OrthographicCamera(-17, 17, 17, -17, 0.1, 150);
-camera.position.set(18, 22, 18);camera.far=350;
+camera.position.set(72, 88, 72);camera.far=600;
 camera.lookAt(0, 0, 0);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7));
@@ -216,7 +216,7 @@ function sound(freq:number){if(!profile.sound||!audio||audio.state!=='running')r
 const menu=document.createElement('div');menu.style.cssText='position:fixed;inset:0;z-index:10000;background:linear-gradient(135deg,#090b22ed,#25174be8);display:flex;align-items:center;justify-content:center;color:white;font:16px system-ui;overflow:auto;';
 const menuPanel=document.createElement('div');menuPanel.style.cssText='width:min(580px,92vw);max-height:92vh;overflow:auto;padding:20px;box-sizing:border-box;text-align:center;';menu.append(menuPanel);document.body.append(menu);
 function action(label:string,fn:()=>void){const b=document.createElement('button');b.textContent=label;b.style.cssText='display:block;width:100%;margin:8px 0;padding:13px;border:1px solid #ffffff25;border-radius:12px;background:#42316c;color:white;font:inherit;cursor:pointer';b.onclick=fn;menuPanel.append(b);}
-function showMenu(){playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · REAL CITY 0.8 | 🪙 '+profile.coins;menuPanel.append(sub);
+function showMenu(){playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · REAL CITY 0.8.1 | 🪙 '+profile.coins;menuPanel.append(sub);
  action('CLASSIC · Уничтожь город',()=>start('classic'));action('TIME ATTACK · 120 секунд',()=>start('time'));action('ENDLESS · Бесконечные волны',()=>start('endless'));
  for(const [key,label] of [['speed','Скорость'],['size','Начальный размер'],['pull','Притяжение']] as const){const cost=50*(profile[key]+1);action(label+' · '+profile[key]+'/5 · '+(profile[key]>=5?'MAX':cost+' 🪙'),()=>{if(profile[key]<5&&profile.coins>=cost){profile.coins-=cost;profile[key]++;save();showMenu();}});}
  skinColors.forEach((c,i)=>{action(['Фиолетовый','Золотой','Бирюзовый','Розовый'][i]+' · '+(profile.skin===i?'Выбран':profile.owned.includes(i)?'Выбрать':'100 🪙'),()=>{if(!profile.owned.includes(i)){if(profile.coins<100)return;profile.coins-=100;profile.owned.push(i);}profile.skin=i;save();applySkin();showMenu();});const b=menuPanel.lastElementChild as HTMLElement;b.style.borderColor=c;});
@@ -376,7 +376,7 @@ function animate(){
  if(mode==='endless')missionEl.textContent='Волна '+round+' · '+Math.round(absorbedCount/objects.length*100)+'%';
  menuButton.textContent=mode==='endless'?'Завершить забег':'☰ Меню';
  drawMap();
- desiredCamera.set(hole.position.x+18,22,hole.position.z+18);
+ desiredCamera.set(hole.position.x+72,88,hole.position.z+72);
  camera.position.lerp(desiredCamera,1-Math.exp(-dt*3.5));
  camera.lookAt(hole.position.x,0,hole.position.z);
  sun.position.set(hole.position.x-12,25,hole.position.z+14);sun.target.position.copy(hole.position);
