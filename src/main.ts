@@ -89,6 +89,15 @@ for(let x=-84;x<=84;x+=12){
       for(const k of [-1,1])parts.push([1.3,1.1,.12,'#6da4b8',k*1.6,1.65,d/2+.08]);
       if(kind==='cafe'||kind==='shop'){parts.push([w,.3,1.1,kind==='cafe'?'#d45c59':'#58a78b',0,2.4,d/2+.5]);for(let k=-2;k<=2;k++)parts.push([.45,.32,1.12,'#fff0d6',k*.9,2.41,d/2+.5]);}
       if(kind==='industrial')parts.push([2.5,2.4,.15,'#526574',0,1.2,d/2+.15]);
+      if(kind==='residential'){
+        parts.push([w+.18,.18,d+.18,'#f5e6d3',0,.12,0],[.12,1.8,.15,'#f5e6d3',-.57,.9,d/2+.12],[.12,1.8,.15,'#f5e6d3',.57,.9,d/2+.12]);
+        for(const k of [-1,1])parts.push([1.45,.12,.24,'#f5e6d3',k*1.6,1.04,d/2+.12]);
+      }else if(kind==='industrial'){
+        for(let k=-2;k<=2;k++)parts.push([.06,2.2,.06,'#a8b5bd',k*.45,1.2,d/2+.24]);
+        parts.push([1.2,.3,1.1,'#637784',-1.6,h+.35,0]);
+      }else{
+        parts.push([w*.65,.35,.12,'#fff0d6',0,2.82,d/2+.12],[w*.58,.07,.15,'#526574',0,2.82,d/2+.2]);
+      }
       const g=prop(x,z,kind==='industrial'?100:65,2.5,parts);g.userData.height=h;g.userData.color=parts[0][3];
       continue;
     }
@@ -108,6 +117,27 @@ for(let x=-84;x<=84;x+=12){
       const side=new THREE.Mesh(new THREE.BoxGeometry(.07,.85,.85),glass);side.position.set(w/2+.04,yy,k*1.5);building.add(side);
     }
     const door=new THREE.Mesh(new THREE.BoxGeometry(1.05,1.35,.1),mat('#405063'));door.position.set(0,.68,d/2+.06);building.add(door);
+    // Architectural detail, kept inside the original building footprint.
+    const trim=mat('#f3e5d3'), dark=mat('#41586c'), accent=mat(buildingColors[(variant+2)%6]);
+    function detail(wd:number,ht:number,dp:number,m:THREE.Material,px:number,py:number,pz:number){const mesh=new THREE.Mesh(new THREE.BoxGeometry(wd,ht,dp),m);mesh.position.set(px,py,pz);building.add(mesh);}
+    detail(w+.12,.24,d+.12,trim,0,.14,0);
+    detail(w+.12,.18,d+.12,trim,0,h-.25,0);
+    for(const side of [-1,1]){
+      detail(.16,h-.5,.16,trim,side*(w/2-.14),h/2,d/2+.03);
+      for(let yy=1.5;yy<h-.6;yy+=1.6){
+        detail(.85,.08,.19,trim,side*1.5,yy-.46,d/2+.08);
+        detail(.07,.85,.09,trim,side*1.5,yy,d/2+.085);
+      }
+    }
+    if(variant%3===0){
+      detail(w*.65,.22,d*.65,accent,0,h+.25,0);
+      detail(w*.35,.32,d*.35,dark,0,h+.51,0);
+    }else if(variant%3===1){
+      detail(w*.72,.12,.48,trim,0,1.48,d/2+.19);
+      detail(w*.68,.18,.08,accent,0,1.61,d/2+.39);
+    }else{
+      detail(w*.65,.35,.15,accent,0,1.75,d/2+.09);
+    }
     building.position.set(x,0,z); scene.add(building);
     building.userData.height=h; building.userData.color=buildingColors[((x/12*7+z/12*11)%6+6)%6];
     objects.push({mesh:building,value:90,minSize:1.92,absorbed:false});
