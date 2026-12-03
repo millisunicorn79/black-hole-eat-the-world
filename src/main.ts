@@ -40,13 +40,24 @@ sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -30; sun.shadow.camera.right = 30;
 sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
 scene.add(sun);
+const aperture={value:new THREE.Vector3(0,0,.82)};
 const mat = (color: string, roughness = 0.85) => new THREE.MeshStandardMaterial({ color, roughness });
+function cutGround(m:THREE.Material){
+ m.onBeforeCompile=shader=>{
+ shader.uniforms.aperture=aperture;
+ shader.vertexShader='varying vec3 vHoleWorld;\n'+shader.vertexShader;
+ shader.vertexShader=shader.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvHoleWorld=(modelMatrix*vec4(transformed,1.0)).xyz;');
+ shader.fragmentShader='uniform vec3 aperture; varying vec3 vHoleWorld;\n'+shader.fragmentShader;
+ shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(distance(vHoleWorld.xz,aperture.xy)<aperture.z) discard;');
+ };
+ m.customProgramCacheKey=()=> 'ground-aperture-v1';
+}
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), mat('#83bd83'));
-ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShadow = true; scene.add(ground);
+cutGround(ground.material);ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShadow = true; scene.add(ground);
 
 function box(w:number,h:number,d:number,color:string,x:number,y:number,z:number, cast=true) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat(color));
-  m.position.set(x,y,z); m.castShadow=cast; m.receiveShadow=true; scene.add(m); return m;
+  cutGround(m.material);m.position.set(x,y,z); m.castShadow=cast; m.receiveShadow=true; scene.add(m); return m;
 }
 box(90,0.08,8,'#596b78',0,0,-2,false);
 box(8,0.08,90,'#596b78',2,0,0,false);
@@ -92,7 +103,9 @@ for(const [x,z] of [[-12,-12],[12,12],[-12,12],[12,-12]] as number[][]){
 }
 const hole = new THREE.Group(); scene.add(hole);
 const core = new THREE.Mesh(new THREE.CircleGeometry(.82,64),new THREE.ShaderMaterial({vertexShader:'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 vUv; void main(){float r=length(vUv-.5)*2.;float rim=smoothstep(.55,1.,r);gl_FragColor=vec4(mix(vec3(.005,.004,.015),vec3(.16,.075,.29),rim),1.);}'}));
-core.rotation.x=-Math.PI/2; core.position.y=.115; hole.add(core);
+core.rotation.x=-Math.PI/2; core.position.y=-.02; hole.add(core);core.visible=false;
+const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.82,.82,12,64,1,true),new THREE.MeshBasicMaterial({color:'#100b22',side:THREE.BackSide}));shaft.position.y=-6;hole.add(shaft);
+const bottom=new THREE.Mesh(new THREE.CircleGeometry(.82,64),new THREE.MeshBasicMaterial({color:'#030309'}));bottom.rotation.x=-Math.PI/2;bottom.position.y=-12;hole.add(bottom);
 const ring = new THREE.Mesh(new THREE.TorusGeometry(.86,.045,8,64),new THREE.MeshStandardMaterial({color:'#8d5cff',emissive:'#5422b8',emissiveIntensity:1.4,metalness:.35,roughness:.3}));
 ring.rotation.x=Math.PI/2; ring.position.y=.12; hole.add(ring);
 const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.18,.045,8,64),new THREE.MeshStandardMaterial({color:'#45d9ed',emissive:'#168ba8',emissiveIntensity:1.1}));
@@ -201,6 +214,7 @@ let won=false;
 for(const o of objects){
  o.home=o.mesh.position.clone();
  const bounds=new THREE.Box3().setFromObject(o.mesh), size=bounds.getSize(new THREE.Vector3());
+ o.mesh.traverse(child=>{if(child instanceof THREE.Mesh){const m=child.material;if(!Array.isArray(m)){child.material=m.clone();}}});
  o.height=size.y; o.fitRadius=Math.max(o.minSize,Math.hypot(size.x,size.z)*.5/1.12, o.mesh.userData.height?size.y*.43:0);
 }
 let districtBonus=false;
@@ -232,18 +246,6 @@ function finishBuilding(o:FoodObject){
  }else toast('+90 MATTER');
  while(growth>=growthTarget()){growth-=growthTarget();level++;radius+=.23;}
  sound(90);burstParticles(hole.position,'#ffd166');updateUI();
-}
-function breakBuilding(o:FoodObject){
- o.breaking=true;o.mesh.visible=false;o.remaining=18;
- const h=Number(o.mesh.userData.height), color=String(o.mesh.userData.color);
- for(let x=0;x<3;x++)for(let y=0;y<3;y++)for(let z=0;z<2;z++){
-   const mesh=new THREE.Mesh(new THREE.BoxGeometry(1.65,h/3*.94,2.48),mat(color));
-   mesh.position.copy(o.mesh.position).add(new THREE.Vector3((x-1)*1.73,(y+.5)*h/3,(z-.5)*2.6));
-   scene.add(mesh);
-   debris.push({mesh,owner:o,age:0,velocity:new THREE.Vector3((x-1)*2.5,2+Math.random()*3,(z-.5)*4)});
- }
- const wave=new THREE.Mesh(new THREE.RingGeometry(.8,1,48),new THREE.MeshBasicMaterial({color:'#ffd166',transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));
- wave.rotation.x=-Math.PI/2;wave.position.copy(o.mesh.position);wave.position.y=.12;scene.add(wave);waves.push({mesh:wave,age:0});
 }
 function reset(){
  remainingTime=120;applySkin();
@@ -295,6 +297,7 @@ function animate(){
  hole.position.z=THREE.MathUtils.clamp(hole.position.z,-39,39);
  ring.rotation.z+=dt*.65;ring2.rotation.z-=dt*.42;vortex.rotation.y+=dt*1.8;
  hole.scale.setScalar(THREE.MathUtils.damp(hole.scale.x,radius/.72,5,dt));
+ aperture.value.set(hole.position.x,hole.position.z,.82*hole.scale.x);
  for(let i=particles.length-1;i>=0;i--){
    const p=particles[i]; p.life-=dt;
    p.mesh.position.addScaledVector(p.velocity,dt); p.velocity.y-=4.5*dt;
@@ -323,10 +326,11 @@ function animate(){
  }
  for(const o of objects){
    if(o.absorbed||o.breaking)continue;
+   if(o.mesh.userData.height){const v=o.mesh.position.clone().sub(hole.position);const along=(v.x+v.z)*.707;const across=Math.abs(v.x-v.z)*.707;const fade=!o.pulling&&along>0&&along<10&&across<4; o.mesh.traverse(c=>{if(c instanceof THREE.Mesh&&!Array.isArray(c.material)){const m=c.material;m.transparent=fade;m.opacity=fade?.24:1;m.depthWrite=!fade;}});}
    if(o.moving&&!o.pulling){const a=o.moving.axis;o.mesh.position[a]+=o.moving.speed*dt;if(o.mesh.position[a]>38)o.mesh.position[a]=-38;if(o.mesh.position[a]<-38)o.mesh.position[a]=38;}
    const ox=o.mesh.position.x-hole.position.x,oz=o.mesh.position.z-hole.position.z;
    const dist=Math.hypot(ox,oz);
-   if(o.pulling||(radius>=(o.fitRadius??o.minSize) && dist<Math.max(.25,radius*1.12-(o.fitRadius??o.minSize)*.65)+profile.pull*.08)){
+   if(o.pulling||(hole.scale.x*.72>=(o.fitRadius??o.minSize) && dist<Math.max(.25,radius*1.12-(o.fitRadius??o.minSize)*.65)+profile.pull*.08)){
      if(!o.pulling){o.pulling=true;o.vy=0;o.tilt=new THREE.Vector3(-oz,0,ox).normalize();}
      o.fall=(o.fall??0)+dt;
      o.mesh.position.x-=ox*Math.min(1,dt*7);
@@ -339,7 +343,7 @@ function animate(){
      if(o.mesh.position.y<-(o.height??1)-.5){
        o.absorbed=true;
        burstParticles(o.mesh.position,o.value>=80?'#ffd166':'#8d5cff');
-       if(o.mesh.userData.height){o.absorbed=false;breakBuilding(o);for(const p of debris){if(p.owner===o){p.mesh.position.copy(hole.position);p.mesh.scale.setScalar(.18);}}continue;}
+       if(o.mesh.userData.height){finishBuilding(o);o.mesh.visible=false;continue;}
        sound(260);o.mesh.visible=false;matter+=o.value;growth+=o.value;absorbedCount++;
        let leveledUp=false;
        while(growth>=growthTarget()){
