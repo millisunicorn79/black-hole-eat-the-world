@@ -129,7 +129,7 @@ function updateUI(){
   const target=growthTarget();
   progressEl.style.width=Math.min(100,growth/target*100)+'%';
   progressText.textContent=`${Math.floor(growth)} / ${target}`;
-  missionEl.textContent=absorbedCount < 5 ? `Поглоти ${5-absorbedCount} предметов, чтобы набрать энергию` : 'Отлично! Продолжай расти и открывай крупные объекты';
+  missionEl.textContent=level===1 ? 'Поглоти 3 небольших предмета, чтобы вырасти' : 'Отлично! Продолжай расти и открывай крупные объекты';
 }
 let toastTimer=0;
 function toast(msg:string){
