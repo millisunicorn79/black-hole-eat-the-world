@@ -255,6 +255,38 @@ for(const [x,z] of [[-12,-12],[12,12],[-12,12],[12,-12]]){
 for(const x of [-72,72])for(const z of [-36,36]){
   for(let i=0;i<3;i++){const px=x+7,pz=z-3+i*3;prop(px,pz,55,1.3,[[1.7,.5,.85,buildingColors[i],0,.4,0],[.8,.4,.75,'#b9dce8',0,.8,0]]);}
 }
+// Replace block-style vehicles with original detailed low-poly models.
+const vehicleMaterials=new Map<string,THREE.MeshStandardMaterial>();
+const vehicleGeometries=new Map<string,THREE.BufferGeometry>();
+function vehiclePart(g:THREE.Group,w:number,h:number,d:number,c:string,x:number,y:number,z:number,wheel=false){
+ const key=[w,h,d,wheel].join(':');let geo=vehicleGeometries.get(key);
+ if(!geo){geo=wheel?new THREE.CylinderGeometry(w,w,d,12):new THREE.BoxGeometry(w,h,d);vehicleGeometries.set(key,geo);}
+ let material=vehicleMaterials.get(c);if(!material){material=mat(c,.65);vehicleMaterials.set(c,material);}
+ const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);if(wheel)m.rotation.x=Math.PI/2;g.add(m);return m;
+}
+for(const o of objects){
+ if(o.value!==55&&o.value!==85)continue;
+ const g=o.mesh;const first=g.children[0];if(!(first instanceof THREE.Mesh))continue;
+ const material=first.material as THREE.MeshStandardMaterial;
+ const color=material.color?'#'+material.color.getHexString():'#df7565';
+ const large=o.value===85,L=large?2.7:1.65,W=.84;
+ g.clear();g.rotation.y=o.moving?.axis==='z'?Math.PI/2:0;
+ vehiclePart(g,L,.34,W,color,0,.36,0);
+ vehiclePart(g,L*.94,.12,W*.96,color,0,.55,0);
+ vehiclePart(g,large?L*.78:L*.49,.36,W*.85,'#36566e',large?0:-.12,.73,0);
+ vehiclePart(g,large?L*.83:L*.52,.09,W*.89,color,large?0:-.12,.95,0);
+ for(const side of [-1,1]){
+  for(const end of [-1,1]){
+   vehiclePart(g,.17,.17,.13,'#202a34',end*L*.32,.19,side*.43,true);
+   vehiclePart(g,.085,.085,.025,'#b9c5cd',end*L*.32,.19,side*.505,true);
+   vehiclePart(g,.06,.12,.19,end===1?'#fff1c0':'#b92e39',end*(L/2+.015),.43,side*.27);
+  }
+  vehiclePart(g,.055,.32,.035,color,-.12,.74,side*.365);
+  vehiclePart(g,.13,.04,.035,'#dbe5e8',.08,.53,side*.43);
+ }
+ vehiclePart(g,.06,.12,.48,'#384650',L/2+.02,.27,0);
+ vehiclePart(g,.06,.12,.48,'#9aaab3',-L/2-.02,.27,0);
+}
 const victory=document.createElement('div');victory.style.cssText='display:none;position:fixed;inset:0;z-index:9999;background:#080b20cc;align-items:center;justify-content:center;text-align:center;color:white;font:18px system-ui;';
 const panel=document.createElement('div');panel.style.cssText='background:#202640;padding:32px;border-radius:24px;max-width:90vw;';
 const result=document.createElement('h2');const replay=document.createElement('button');replay.textContent='Играть снова';replay.style.cssText='padding:14px 28px;border:0;border-radius:14px;background:#9867ff;color:white;font:inherit;cursor:pointer';replay.onclick=()=>showMenu();replay.textContent='В главное меню';panel.append(result,replay);victory.append(panel);document.body.append(victory);
