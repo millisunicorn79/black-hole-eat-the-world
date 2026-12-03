@@ -425,7 +425,7 @@ function connectOnline(code:string){
  socket.onmessage=event=>{
   if(onlineSocket!==socket)return;
   try{
-   const msg=JSON.parse(String(event.data)) as {type?:string;id?:string;players?:Array<{id:string;name:string;x:number;z:number;radius:number}>};
+   const msg=JSON.parse(String(event.data)) as {type?:string;id?:string;players?:Array<{id:string;name:string;x:number;z:number;radius:number}>;player?:{id:string;x:number;z:number;radius?:number;name?:string}};
    if(msg.type==='welcome'&&typeof msg.id==='string'){onlineId=msg.id;if(Array.isArray(msg.players))syncRemotePlayers(msg.players);}
    if(msg.type==='players'&&Array.isArray(msg.players))syncRemotePlayers(msg.players);
    if(msg.type==='movement'&&msg.player)updateRemoteMovement(msg.player);
