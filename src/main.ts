@@ -81,6 +81,17 @@ const buildingColors=['#f2a66d','#e9c66e','#83b6c9','#b39ad4','#e58e91','#9fc28d
 for(let x=-84;x<=84;x+=12){
   for(let z=-84;z<=84;z+=12){
     if([-96,-48,0,48,96].some(n=>Math.abs(x-n)<7||Math.abs(z-n)<7) || [[-12,-12],[12,12],[-12,12],[12,-12]].some(([px,pz])=>Math.abs(x-px)<6&&Math.abs(z-pz)<6)) continue;
+    const district = x < -48 ? 'residential' : x > 48 ? 'industrial' : z > 48 ? 'commercial' : 'central';
+    if(district==='residential' || district==='industrial' || district==='commercial'){
+      const kind=district==='commercial'?(Math.abs(x/12+z/12)%2?'cafe':'shop'):district;
+      const w=kind==='industrial'?7:kind==='shop'?6.5:5, d=kind==='industrial'?7:5, h=kind==='industrial'?3.8:kind==='residential'?2.8:3.2;
+      const parts:[number,number,number,string,number,number,number][]=[[w,h,d,kind==='industrial'?'#8799a6':kind==='cafe'?'#dca482':kind==='shop'?'#e7d4a0':'#e9c2a0',0,h/2,0],[w+.35,.25,d+.35,kind==='residential'?'#a55b52':'#536b80',0,h+.12,0],[1,1.8,.12,'#405063',0,.9,d/2+.07]];
+      for(const k of [-1,1])parts.push([1.3,1.1,.12,'#6da4b8',k*1.6,1.65,d/2+.08]);
+      if(kind==='cafe'||kind==='shop'){parts.push([w,.3,1.1,kind==='cafe'?'#d45c59':'#58a78b',0,2.4,d/2+.5]);for(let k=-2;k<=2;k++)parts.push([.45,.32,1.12,'#fff0d6',k*.9,2.41,d/2+.5]);}
+      if(kind==='industrial')parts.push([2.5,2.4,.15,'#526574',0,1.2,d/2+.15]);
+      const g=prop(x,z,kind==='industrial'?100:65,2.5,parts);g.userData.height=h;g.userData.color=parts[0][3];
+      continue;
+    }
     const variant=Math.abs((x/12)*7+(z/12)*13)%15; const h=3.5+variant*1.05, w=4.2+(variant%3)*1.2, d=4.2+(variant%4)*.7;
     const building = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(buildingColors[((x/12*7+z/12*11)%6+6)%6]));
@@ -205,6 +216,15 @@ for(const lane of [-96,-48,48,96]){
  prop(lane-5.4,i,18,.95,[[.12,2,.12,'#586575',0,1,0],[.5,.16,.3,'#fff0b0',.18,2,0]]);
  }
 }
+// Neighborhood amenities in reserved open blocks.
+for(const [x,z] of [[-12,-12],[12,12],[-12,12],[12,-12]]){
+  const sign=z>0?1:-1;
+  prop(x+4.5,z,20,1,[[1.5,.15,.6,'#ad7953',0,.55,0],[.12,.55,.12,'#53636a',-.55,.27,0],[.12,.55,.12,'#53636a',.55,.27,0]]);
+  prop(x,z+sign*4.5,35,1.4,[[2.2,.15,.65,'#efb94d',0,.3,0],[.15,1.6,.15,'#4e8eb0',-.9,.8,0],[.15,1.6,.15,'#4e8eb0',.9,.8,0],[2.2,.15,.15,'#4e8eb0',0,1.6,0]]);
+}
+for(const x of [-72,72])for(const z of [-36,36]){
+  for(let i=0;i<3;i++){const px=x+7,pz=z-3+i*3;prop(px,pz,55,1.3,[[1.7,.5,.85,buildingColors[i],0,.4,0],[.8,.4,.75,'#b9dce8',0,.8,0]]);}
+}
 const victory=document.createElement('div');victory.style.cssText='display:none;position:fixed;inset:0;z-index:9999;background:#080b20cc;align-items:center;justify-content:center;text-align:center;color:white;font:18px system-ui;';
 const panel=document.createElement('div');panel.style.cssText='background:#202640;padding:32px;border-radius:24px;max-width:90vw;';
 const result=document.createElement('h2');const replay=document.createElement('button');replay.textContent='Играть снова';replay.style.cssText='padding:14px 28px;border:0;border-radius:14px;background:#9867ff;color:white;font:inherit;cursor:pointer';replay.onclick=()=>showMenu();replay.textContent='В главное меню';panel.append(result,replay);victory.append(panel);document.body.append(victory);
@@ -221,7 +241,7 @@ function sound(freq:number){if(!profile.sound||!audio||audio.state!=='running')r
 const menu=document.createElement('div');menu.style.cssText='position:fixed;inset:0;z-index:10000;background:linear-gradient(135deg,#090b22ed,#25174be8);display:flex;align-items:center;justify-content:center;color:white;font:16px system-ui;overflow:auto;';
 const menuPanel=document.createElement('div');menuPanel.style.cssText='width:min(580px,92vw);max-height:92vh;overflow:auto;padding:20px;box-sizing:border-box;text-align:center;';menu.append(menuPanel);document.body.append(menu);
 function action(label:string,fn:()=>void){const b=document.createElement('button');b.textContent=label;b.style.cssText='display:block;width:100%;margin:8px 0;padding:13px;border:1px solid #ffffff25;border-radius:12px;background:#42316c;color:white;font:inherit;cursor:pointer';b.onclick=fn;menuPanel.append(b);}
-function showMenu(){playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · REAL PHYSICS 0.9 | 🪙 '+profile.coins;menuPanel.append(sub);
+function showMenu(){playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · LIVE CITY 1.0 | 🪙 '+profile.coins;menuPanel.append(sub);
  action('CLASSIC · Уничтожь город',()=>start('classic'));action('TIME ATTACK · 120 секунд',()=>start('time'));action('ENDLESS · Бесконечные волны',()=>start('endless'));
  for(const [key,label] of [['speed','Скорость'],['size','Начальный размер'],['pull','Притяжение']] as const){const cost=50*(profile[key]+1);action(label+' · '+profile[key]+'/5 · '+(profile[key]>=5?'MAX':cost+' 🪙'),()=>{if(profile[key]<5&&profile.coins>=cost){profile.coins-=cost;profile[key]++;save();showMenu();}});}
  skinColors.forEach((c,i)=>{action(['Фиолетовый','Золотой','Бирюзовый','Розовый'][i]+' · '+(profile.skin===i?'Выбран':profile.owned.includes(i)?'Выбрать':'100 🪙'),()=>{if(!profile.owned.includes(i)){if(profile.coins<100)return;profile.coins-=100;profile.owned.push(i);}profile.skin=i;save();applySkin();showMenu();});const b=menuPanel.lastElementChild as HTMLElement;b.style.borderColor=c;});
