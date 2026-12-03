@@ -228,7 +228,7 @@ for(const x of [-72,72])for(const z of [-36,36]){
 const victory=document.createElement('div');victory.style.cssText='display:none;position:fixed;inset:0;z-index:9999;background:#080b20cc;align-items:center;justify-content:center;text-align:center;color:white;font:18px system-ui;';
 const panel=document.createElement('div');panel.style.cssText='background:#202640;padding:32px;border-radius:24px;max-width:90vw;';
 const result=document.createElement('h2');const replay=document.createElement('button');replay.textContent='Играть снова';replay.style.cssText='padding:14px 28px;border:0;border-radius:14px;background:#9867ff;color:white;font:inherit;cursor:pointer';replay.onclick=()=>showMenu();replay.textContent='В главное меню';panel.append(result,replay);victory.append(panel);document.body.append(victory);
-type Mode='classic'|'time'|'endless'|'battle';
+type Mode='classic'|'time'|'endless'|'battle'|'online';
 let mode:Mode='classic',playing=false,remainingTime=120,round=1;
 type Profile={coins:number;speed:number;size:number;pull:number;skin:number;owned:number[];sound:boolean;quality:boolean};
 let profile:Profile={coins:0,speed:0,size:0,pull:0,skin:0,owned:[0],sound:true,quality:true};
@@ -241,16 +241,16 @@ function sound(freq:number){if(!profile.sound||!audio||audio.state!=='running')r
 const menu=document.createElement('div');menu.style.cssText='position:fixed;inset:0;z-index:10000;background:linear-gradient(135deg,#090b22ed,#25174be8);display:flex;align-items:center;justify-content:center;color:white;font:16px system-ui;overflow:auto;';
 const menuPanel=document.createElement('div');menuPanel.style.cssText='width:min(580px,92vw);max-height:92vh;overflow:auto;padding:20px;box-sizing:border-box;text-align:center;';menu.append(menuPanel);document.body.append(menu);
 function action(label:string,fn:()=>void){const b=document.createElement('button');b.textContent=label;b.style.cssText='display:block;width:100%;margin:8px 0;padding:13px;border:1px solid #ffffff25;border-radius:12px;background:#42316c;color:white;font:inherit;cursor:pointer';b.onclick=fn;menuPanel.append(b);}
-function showMenu(){hideBots();playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · AI BATTLE 1.1 | 🪙 '+profile.coins;menuPanel.append(sub);
- action('CLASSIC · Уничтожь город',()=>start('classic'));action('TIME ATTACK · 120 секунд',()=>start('time'));action('ENDLESS · Бесконечные волны',()=>start('endless'));action('AI BATTLE · 180 секунд',()=>start('battle'));
+function showMenu(){disconnectOnline();hideBots();playing=false;keys.clear();victory.style.display='none';menu.style.display='flex';menuPanel.replaceChildren();const h=document.createElement('h1');h.textContent='BLACK HOLE';h.style.cssText='font-size:clamp(32px,7vw,64px);letter-spacing:.08em;margin:8px';menuPanel.append(h);const sub=document.createElement('p');sub.textContent='EAT THE WORLD · AI BATTLE 1.1 | 🪙 '+profile.coins;menuPanel.append(sub);
+ action('CLASSIC · Уничтожь город',()=>start('classic'));action('TIME ATTACK · 120 секунд',()=>start('time'));action('ENDLESS · Бесконечные волны',()=>start('endless'));action('AI BATTLE · 180 секунд',()=>start('battle'));action('🌐 ONLINE · Создать комнату',()=>openOnlineRoom(true));action('🔑 ONLINE · Войти по коду',()=>openOnlineRoom(false));
  for(const [key,label] of [['speed','Скорость'],['size','Начальный размер'],['pull','Притяжение']] as const){const cost=50*(profile[key]+1);action(label+' · '+profile[key]+'/5 · '+(profile[key]>=5?'MAX':cost+' 🪙'),()=>{if(profile[key]<5&&profile.coins>=cost){profile.coins-=cost;profile[key]++;save();showMenu();}});}
  skinColors.forEach((c,i)=>{action(['Фиолетовый','Золотой','Бирюзовый','Розовый'][i]+' · '+(profile.skin===i?'Выбран':profile.owned.includes(i)?'Выбрать':'100 🪙'),()=>{if(!profile.owned.includes(i)){if(profile.coins<100)return;profile.coins-=100;profile.owned.push(i);}profile.skin=i;save();applySkin();showMenu();});const b=menuPanel.lastElementChild as HTMLElement;b.style.borderColor=c;});
  action('Звук: '+(profile.sound?'ВКЛ':'ВЫКЛ'),()=>{profile.sound=!profile.sound;save();showMenu();});action('Графика: '+(profile.quality?'Высокая':'Экономная'),()=>{profile.quality=!profile.quality;save();applySkin();showMenu();});
 }
-function start(m:Mode){mode=m;round=1;remainingTime=120;try{audio??=new AudioContext();void audio.resume().catch(()=>{});}catch{}menu.style.display='none';playing=true;reset();}
+function start(m:Mode){if(m!=='online')disconnectOnline();mode=m;round=1;remainingTime=120;try{audio??=new AudioContext();void audio.resume().catch(()=>{});}catch{}menu.style.display='none';playing=true;reset();}
 const menuButton=document.createElement('button');menuButton.textContent='☰ Меню';menuButton.style.cssText='position:fixed;top:80px;left:16px;z-index:20;background:#202640;color:white;border:0;border-radius:10px;padding:10px;cursor:pointer';menuButton.onclick=()=>{if(mode==='endless'&&playing&&matter>0)endRound();else showMenu();};document.body.append(menuButton);
 const minimap=document.createElement('canvas');minimap.width=112;minimap.height=112;minimap.style.cssText='position:fixed;left:auto;right:16px;top:85px;width:90px;height:90px;background:#10152cbb;border-radius:12px;pointer-events:none;z-index:10';document.body.append(minimap);
-function drawMap(){const c=minimap.getContext('2d');if(!c)return;c.clearRect(0,0,112,112);c.fillStyle='#b9c9e8';for(const o of objects){if(!o.absorbed){c.fillRect(56+o.mesh.position.x*.46,56+o.mesh.position.z*.46,2,2);}}c.fillStyle='#c37aff';c.beginPath();c.arc(56+hole.position.x*.46,56+hole.position.z*.46,4,0,Math.PI*2);c.fill();}
+function drawMap(){const c=minimap.getContext('2d');if(!c)return;c.clearRect(0,0,112,112);c.fillStyle='#b9c9e8';for(const o of objects){if(!o.absorbed){c.fillRect(56+o.mesh.position.x*.46,56+o.mesh.position.z*.46,2,2);}}if(mode==='online'){c.fillStyle='#ffcf73';for(const p of remotePlayers.values()){c.beginPath();c.arc(56+p.mesh.position.x*.46,56+p.mesh.position.z*.46,3,0,Math.PI*2);c.fill();}}c.fillStyle='#c37aff';c.beginPath();c.arc(56+hole.position.x*.46,56+hole.position.z*.46,4,0,Math.PI*2);c.fill();}
 function endRound(){if(won)return;const place=1+bots.filter(b=>b.alive&&b.mass>matter).length;won=true;playing=false;const reward=Math.floor(matter/50);profile.coins+=reward;save();let best=matter;try{const key='black-hole-best-'+mode;best=Math.max(matter,Number(localStorage.getItem(key)||0));localStorage.setItem(key,String(best));}catch{}result.textContent=(mode==='battle'?(battleLost?'Поражение · ':place===1?'Победа! · ':'Место '+place+' · '):'')+'Масса: '+matter+' · Рекорд: '+best+' · +'+reward+' 🪙';victory.style.display='flex';hideBots();}
 let won=false;
 for(const o of objects){
@@ -273,7 +273,7 @@ function updateUI(){
   progressEl.style.width=Math.min(100,growth/target*100)+'%';
   progressText.textContent=`${Math.floor(growth)} / ${target}`;
   missionEl.textContent=level===1 ? 'Поглоти 3 небольших предмета, чтобы вырасти' : 'Город: '+Math.floor(absorbedCount/objects.length*100)+'% уничтожено';
- if(!won&&absorbedCount===objects.length&&mode!=='endless'&&mode!=='battle')endRound();
+ if(!won&&absorbedCount===objects.length&&mode!=='endless'&&mode!=='battle'&&mode!=='online')endRound();
 }
 let toastTimer=0;
 function toast(msg:string){
@@ -290,6 +290,7 @@ function finishBuilding(o:FoodObject){
  sound(90);burstParticles(hole.position,'#ffd166');updateUI();
 }
 function reset(){
+ if(mode==='online')clearRemotePlayers();
  remainingTime=mode==='battle'?180:120;resetBots();applySkin();clearPhysics();
  districtBonus=false;won=false;victory.style.display='none';keys.clear();
  for(const p of debris)disposeMesh(p.mesh);debris.length=0;
@@ -358,6 +359,79 @@ function battleTick(dt:number){
  leaderboard.style.display='block';leaderboard.textContent='AI BATTLE\n'+scores.map((v,i)=>(i+1)+'. '+v.name+'  '+v.mass).join('\n');
 }
 function botLabels(){for(const b of bots){if(!b.alive||!playing||mode!=='battle'){b.label.style.display='none';continue;}const p=b.mesh.position.clone().project(camera);b.label.style.display=Math.abs(p.x)<1&&Math.abs(p.y)<1?'block':'none';b.label.style.left=(p.x*.5+.5)*innerWidth+'px';b.label.style.top=(-p.y*.5+.5)*innerHeight+'px';b.label.textContent=b.name+' · '+b.mass;}}
+const ONLINE_WS='wss://black-hole-multiplayer.millisunicorn.workers.dev';
+type RemotePlayer={mesh:THREE.Group;target:THREE.Vector3;name:string;radius:number;label:HTMLDivElement};
+const remotePlayers=new Map<string,RemotePlayer>();
+let onlineSocket:WebSocket|null=null;
+let onlineId='',onlineRoom='',onlineName='',onlineClock=0;
+const onlineStatus=document.createElement('div');
+onlineStatus.style.cssText='display:none;position:fixed;top:185px;left:16px;z-index:18;background:#202640e8;color:white;border-radius:12px;padding:12px;font:12px system-ui;max-width:250px;white-space:pre-line';
+document.body.append(onlineStatus);
+function clearRemotePlayers(){for(const p of remotePlayers.values()){scene.remove(p.mesh);p.mesh.traverse(n=>{if(n instanceof THREE.Mesh){n.geometry.dispose();const ms=Array.isArray(n.material)?n.material:[n.material];ms.forEach(m=>m.dispose());}});p.label.remove();}remotePlayers.clear();}
+function disconnectOnline(){const socket=onlineSocket;onlineSocket=null;onlineId='';onlineRoom='';onlineClock=0;socket?.close();clearRemotePlayers();onlineStatus.style.display='none';}
+function openOnlineRoom(create:boolean){
+ const nickname=prompt('Имя игрока (до 20 символов):',onlineName||'Player');
+ if(nickname===null)return;
+ onlineName=nickname.trim().slice(0,20)||'Player';
+ let code='';
+ if(create){code=Math.random().toString(36).slice(2,8).toUpperCase();}
+ else{const raw=prompt('Введи код комнаты (6 символов):','');if(raw===null)return;code=raw.trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code)){alert('Код комнаты должен состоять из 6 букв или цифр');return;}}
+ connectOnline(code);
+}
+function connectOnline(code:string){
+ disconnectOnline();
+ onlineRoom=code;
+ mode='online';round=1;remainingTime=0;
+ menu.style.display='none';playing=true;reset();
+ const socket=new WebSocket(ONLINE_WS+'/room/'+code);
+ onlineSocket=socket;
+ onlineStatus.style.display='block';
+ onlineStatus.textContent='Подключение к комнате '+code+'…';
+ socket.onopen=()=>{
+  if(onlineSocket!==socket)return;
+  socket.send(JSON.stringify({type:'join',name:onlineName}));
+  onlineStatus.textContent='Комната '+code+' · Подключено\nПоделись кодом с другом\nПредметы пока локальные';
+ };
+ socket.onmessage=event=>{
+  if(onlineSocket!==socket)return;
+  try{
+   const msg=JSON.parse(String(event.data)) as {type?:string;id?:string;players?:Array<{id:string;name:string;x:number;z:number;radius:number}>};
+   if(msg.type==='welcome'&&typeof msg.id==='string')onlineId=msg.id;
+   if(msg.type==='players'&&Array.isArray(msg.players))syncRemotePlayers(msg.players);
+   if(msg.type==='leave'&&typeof msg.id==='string'){removeRemotePlayer(msg.id);}
+  }catch(e){console.warn('Invalid multiplayer message',e);}
+ };
+ socket.onerror=()=>{if(onlineSocket===socket)onlineStatus.textContent='Ошибка подключения · Комната '+code;};
+ socket.onclose=()=>{if(onlineSocket===socket){onlineStatus.textContent='Соединение прервано · Вернись в меню';onlineSocket=null;clearRemotePlayers();}};
+}
+function removeRemotePlayer(id:string){const p=remotePlayers.get(id);if(!p)return;scene.remove(p.mesh);p.mesh.traverse(n=>{if(n instanceof THREE.Mesh){n.geometry.dispose();const materials=Array.isArray(n.material)?n.material:[n.material];materials.forEach(m=>m.dispose());}});p.label.remove();remotePlayers.delete(id);}
+function syncRemotePlayers(players:Array<{id:string;name:string;x:number;z:number;radius:number}>){
+ const visible=new Set<string>();
+ for(const player of players){if(typeof player.id!=='string'||player.id===onlineId||!Number.isFinite(player.x)||!Number.isFinite(player.z))continue;
+ visible.add(player.id);
+ let p=remotePlayers.get(player.id);
+ if(!p){
+  const mesh=new THREE.Group(),face=new THREE.Mesh(new THREE.CircleGeometry(.82,48),new THREE.MeshBasicMaterial({color:'#0a0a17',side:THREE.DoubleSide})),edge=new THREE.Mesh(new THREE.TorusGeometry(.86,.045,8,48),new THREE.MeshBasicMaterial({color:'#ffcf73'}));
+  face.rotation.x=-Math.PI/2;face.position.y=.12;edge.rotation.x=Math.PI/2;edge.position.y=.14;mesh.add(face,edge);scene.add(mesh);
+  const label=document.createElement('div');label.style.cssText='position:fixed;z-index:14;pointer-events:none;color:#fff4cf;text-shadow:0 1px 5px #000;font:700 12px system-ui;transform:translate(-50%,-100%)';document.body.append(label);
+  p={mesh,target:new THREE.Vector3(player.x,0,player.z),radius:.72,name:player.name,label};mesh.position.copy(p.target);remotePlayers.set(player.id,p);
+ }
+ p.target.set(THREE.MathUtils.clamp(player.x,-116,116),0,THREE.MathUtils.clamp(player.z,-116,116));p.name=String(player.name||'Player').slice(0,20);p.radius=Number.isFinite(player.radius)?THREE.MathUtils.clamp(player.radius,.72,50):.72;
+ }
+ for(const id of Array.from(remotePlayers.keys()))if(!visible.has(id))removeRemotePlayer(id);
+ if(onlineRoom)onlineStatus.textContent='Комната '+onlineRoom+' · Игроков: '+(remotePlayers.size+1)+'\nКод для друга: '+onlineRoom+'\nГород пока не синхронизирован';
+}
+function tickOnline(dt:number){
+ if(mode!=='online')return;
+ onlineClock+=dt;
+ if(onlineSocket?.readyState===WebSocket.OPEN&&onlineClock>=.08){onlineClock=0;onlineSocket.send(JSON.stringify({type:'move',x:hole.position.x,z:hole.position.z}));}
+ for(const p of remotePlayers.values()){
+  p.mesh.position.lerp(p.target,1-Math.exp(-dt*12));p.mesh.scale.setScalar(THREE.MathUtils.damp(p.mesh.scale.x,p.radius/.72,6,dt));
+  const coords=p.mesh.position.clone().project(camera);
+  p.label.style.left=(coords.x*.5+.5)*innerWidth+'px';p.label.style.top=(-coords.y*.5+.5)*innerHeight+'px';
+  p.label.style.display=Math.abs(coords.x)<1&&Math.abs(coords.y)<1?'block':'none';p.label.textContent=p.name;
+ }
+}
 const clock=new THREE.Clock();
 const desiredCamera=new THREE.Vector3();
 function animate(){
@@ -440,6 +514,7 @@ function animate(){
  }
  if(mode==='endless'&&absorbedCount===objects.length){round++;districtBonus=false;absorbedCount=0;for(const o of objects){o.absorbed=false;o.breaking=false;o.pulling=false;o.fall=0;o.vy=0;o.remaining=0;if(o.home)o.mesh.position.copy(o.home);o.mesh.visible=true;o.mesh.scale.setScalar(1);o.mesh.rotation.set(0,0,0);}toast('Волна '+round);updateUI();}
  if(mode==='battle'){battleTick(dt);if(!playing)return;missionEl.textContent='AI BATTLE · '+Math.ceil(remainingTime)+' сек · '+(1+bots.filter(b=>b.alive).length)+' игроков';}
+ if(mode==='online'){tickOnline(dt);missionEl.textContent='ONLINE · Комната '+onlineRoom+' · '+(remotePlayers.size+1)+' игроков';}
  if(mode==='time')missionEl.textContent='Осталось: '+Math.ceil(remainingTime)+' сек · '+Math.round(absorbedCount/objects.length*100)+'%';
  if(mode==='endless')missionEl.textContent='Волна '+round+' · '+Math.round(absorbedCount/objects.length*100)+'%';
  menuButton.textContent=mode==='endless'?'Завершить забег':'☰ Меню';
